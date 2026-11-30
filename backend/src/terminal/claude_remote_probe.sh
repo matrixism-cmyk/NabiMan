@@ -26,19 +26,21 @@ under() { q=$1; n=0; while [ -n "$q" ] && [ "$q" -gt 1 ] && [ $n -lt 64 ]; do [ 
 field() { printf '%s' "$1" | grep -o "\"$2\":\"[^\"]*\"" | head -n 1 | cut -d'"' -f4; }
 num() { printf '%s' "$1" | grep -o "\"$2\":[0-9]*" | head -n 1 | cut -d: -f2; }
 seen=" "
-for f in "$HOME"/.claude/sessions/*.json; do
-  [ -f "$f" ] || continue
+# One session record, and what its transcript holds: `record <file> <home>`.
+record() {
+  f=$1; home=$2
+  [ -f "$f" ] || return 0
   rec=$(head -c 65536 "$f" | tr -d '\n')
   pid=$(num "$rec" pid)
-  [ -n "$pid" ] && [ -d "/proc/$pid" ] || continue
+  [ -n "$pid" ] && [ -d "/proc/$pid" ] || return 0
   seen="$seen$pid "
-  [ "$(starttime "$pid")" = "$(field "$rec" procStart)" ] || continue
+  [ "$(starttime "$pid")" = "$(field "$rec" procStart)" ] || return 0
   in=0; under "$pid" && in=1
   printf 'R\t%s\t%s\n' "$in" "$(printf '%s' "$rec" | base64 | tr -d '\n')"
   sid=$(field "$rec" sessionId)
-  case "$sid" in *[!0-9a-f-]*|"") continue;; esac
-  t=$(ls "$HOME"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -n 1)
-  [ -n "$t" ] || continue
+  case "$sid" in *[!0-9a-f-]*|"") return 0;; esac
+  t=$(ls "$home"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -n 1)
+  [ -n "$t" ] || return 0
   size=$(wc -c < "$t" | tr -d ' ')
   off=$(printf '%s\n' "$NABIMAN_OFFSETS" | awk -v s="$sid" '$1 == s { print $2 }' | head -n 1)
   case "$off" in ''|*[!0-9]*) off=0;; esac
@@ -54,13 +56,15 @@ for f in "$HOME"/.claude/sessions/*.json; do
   printf 'O\t%s\t%s\n' "$sid" "$size"
   model=$(tail -c 400000 "$t" 2>/dev/null | grep -ao '"model":"claude-[A-Za-z0-9._-]*"' | tail -n 1 | cut -d'"' -f4)
   [ -n "$model" ] && printf 'V\t%s\t%s\n' "$sid" "$model"
-done
+}
+for f in "$HOME"/.claude/sessions/*.json; do record "$f" "$HOME"; done
 # Claude Code under this connection that is someone else's (a `su -` to root,
-# say): its record cannot be read, but that it runs there can be shown.
+# say): when its record cannot be read, that it runs there can still be shown.
 is_claude() {
   a0=$(tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null | head -n 2 | tr '\n' ' ')
   case "$a0" in *bg-pty-host*|*" daemon "*) return 1;; esac
   case "${a0%% *}" in claude|claude.exe|*/claude|*/claude.exe) return 0;; esac
+  case "${a0%% *}" in */claude/versions/[0-9]*) return 0;; esac
   case "$a0" in node\ */claude-code/*|*/node\ */claude-code/*) return 0;; esac
   return 1
 }
@@ -72,6 +76,13 @@ for d in /proc/[0-9]*; do
   under "$pid" || continue
   user=$(stat -c %U "$d" 2>/dev/null)
   case "$user" in ''|*[!A-Za-z0-9._-]*) continue;; esac
+  # Logged in as root and switched to that user (`su master`): root may read
+  # the record, so the tile shows the session's name and address as usual.
+  uhome=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+  if [ -n "$uhome" ] && [ -r "$uhome/.claude/sessions/$pid.json" ]; then
+    record "$uhome/.claude/sessions/$pid.json" "$uhome"
+    continue
+  fi
   printf 'U\t%s\t%s\n' "$pid" "$user"
 done
 # Which AI agents run under this connection, whoever owns them: by program name.
@@ -79,6 +90,7 @@ kind_of() {
   a0=$(tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null | head -n 3 | tr '\n' ' ')
   case "$a0" in *bg-pty-host*|*" daemon "*|*" attach "*) return 1;; esac
   n=${a0%% *}; n=${n##*/}; n=${n%.exe}
+  case "${a0%% *}" in */claude/versions/[0-9]*) echo claude; return 0;; esac
   case "$n" in claude|codex|gemini|aider|opencode) echo "$n"; return 0;; esac
   case "$a0" in */claude-code/*) echo claude;; */@openai/codex/*) echo codex;; */gemini-cli/*) echo gemini;; */bin/aider*) echo aider;; *) return 1;; esac
 }
