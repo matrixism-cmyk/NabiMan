@@ -98,8 +98,12 @@ export default function ClaudeAddress({ peers, variant = 'head' }: Props) {
         const done = copied === p.address;
         const state = t(p.busy ? 'claudePeer.busy' : 'claudePeer.idle');
         const reachable = !p.server || p.address.startsWith('bridge:');
+        // Run by another account there (after `su`): its record is not ours to
+        // read, so neither its address nor whether Remote Control is on is known.
+        const unread = /^Claude \(.+\)$/.exec(p.address);
         const hint = p.server
-          ? t(reachable ? 'claudePeer.remoteHint' : 'claudePeer.unreachableHint', { address: p.address, cwd: p.cwd, state, server: p.server })
+          ? unread ? t('claudePeer.unreadHint', { server: p.server, user: unread[0].slice(8, -1) })
+          : t(reachable ? 'claudePeer.remoteHint' : 'claudePeer.unreachableHint', { address: p.address, cwd: p.cwd, state, server: p.server })
           : t('claudePeer.hint', { address: p.address, cwd: p.cwd, state });
         return (
           <button key={p.address} type="button" className={`claude-addr-chip ${p.busy ? 'is-busy' : ''} ${p.server ? 'is-remote' : ''} ${reachable ? '' : 'is-unreachable'}`}

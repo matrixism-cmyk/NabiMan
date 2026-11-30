@@ -35,6 +35,11 @@ const t: T = {
     en: 'Claude session on {server}: {address}\nFolder: {cwd}\nState: {state}\nRemote Control is off, so other machines cannot message it. Turn on /remote-control there.',
     ja: '別のサーバー({server})の Claude セッション: {address}\nフォルダ: {cwd}\n状態: {state}\nRemote Control がオフのため他のマシンから送れません。そのセッションで /remote-control を有効にしてください。',
   },
+  'claudePeer.unreadHint': {
+    ko: '다른 서버({server})에서 {user} 계정으로 돌고 있는 Claude 세션\n이 타일이 로그인한 계정과 달라서 세션 기록을 읽을 수 없습니다. 그래서 주소와 Remote Control이 켜져 있는지는 알 수 없습니다.\n{user} 계정으로 바로 접속한 타일에서는 주소가 보입니다.',
+    en: 'A Claude session run by {user} on {server}\nThis tile logged in as a different account, so the session record cannot be read: its address, and whether Remote Control is on, are not known.\nA tile that logs in as {user} shows the address.',
+    ja: '別のサーバー({server})で {user} アカウントが実行している Claude セッション\nこのタイルのログインアカウントと異なるためセッション記録を読めません。アドレスと Remote Control の状態は不明です。\n{user} で直接ログインしたタイルではアドレスが表示されます。',
+  },
   'claudePeer.linkLast': { ko: '마지막 요청 ({ago} 전): {text}', en: 'Last request ({ago} ago): {text}', ja: '最後の依頼 ({ago} 前): {text}' },
   'claudePeer.linkBusy': { ko: '{name}: 작업 중', en: '{name}: working', ja: '{name}: 作業中' },
   'claudePeer.linkIdle': { ko: '{name}: 대기 중', en: '{name}: waiting', ja: '{name}: 待機中' },

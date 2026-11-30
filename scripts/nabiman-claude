@@ -73,7 +73,12 @@ def list_sessions(argv):
     for r in rows:
         where = r.get('server') or 'this machine'
         state = 'busy' if r.get('busy') else 'idle'
-        note = '' if r.get('reachable') else '  (Remote Control off: not reachable by SendMessage)'
+        if r.get('reachable'):
+            note = ''
+        elif str(r.get('address', '')).startswith('Claude ('):
+            note = '  (run by another account there: address and Remote Control state unknown)'
+        else:
+            note = '  (Remote Control off: not reachable by SendMessage)'
         print(f"{r['address']}\t{where}\t{state}\t{r.get('cwd', '')}\t{r.get('tile') or '-'}{note}")
 
 
