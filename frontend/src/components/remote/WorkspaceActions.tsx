@@ -71,6 +71,9 @@ export default function WorkspaceActions(props: Props) {
           <>
             <span className={`status-badge ${terminal.status === 'connected' ? 'up' : 'down'}`}>{statusText(terminal.status)}</span>
             {dictation}
+            <button className="btn btn-secondary btn-sm" onClick={() => viewRef.current?.reconnect()} title={t('terminal.reconnectHint')}>↻ {t('terminal.reconnect')}</button>
+            <button className="btn btn-secondary btn-sm" disabled={terminal.status !== 'connected'}
+              onClick={() => viewRef.current?.redraw()} title={t('terminal.redraw')} aria-label={t('terminal.redraw')}>🖵</button>
             <button className="btn btn-secondary btn-sm" onClick={props.onNewSession}>{t('terminal.newSession')}</button>
             <button className="btn btn-secondary btn-sm" onClick={props.onDetach} title={t('remote.detachHint')}>⧉ {t('remote.detach')}</button>
             {terminal.sessionId && (<>
@@ -126,6 +129,8 @@ export default function WorkspaceActions(props: Props) {
                   </div>
                 )}
                 <ClaudeAddress variant="card" peers={claude} />
+                <button type="button" className="rw-sheet-item" onClick={run(() => viewRef.current?.reconnect())}>↻ {t('terminal.reconnect')}</button>
+                <button type="button" className="rw-sheet-item" onClick={run(() => viewRef.current?.redraw())}>🖵 {t('terminal.redraw')}</button>
                 <button type="button" className="rw-sheet-item" onClick={run(props.onNewSession)}>＋ {t('terminal.newSession')}</button>
                 {terminal.sessionId && sharing && (
                   <button type="button" className="rw-sheet-item" onClick={run(props.onShareSession)}>🔗 {t('share.button')}</button>

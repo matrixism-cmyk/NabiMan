@@ -165,6 +165,7 @@ const t: T = {
   'terminal.historyPosition': { ko: '터미널 기록 위치', en: 'Terminal history position', ja: 'ターミナル履歴の位置' },
   'terminal.redraw': { ko: '화면 다시 그리기', en: 'Redraw screen', ja: '画面を再描画' },
   'terminal.reconnect': { ko: '재연결', en: 'Reconnect', ja: '再接続' },
+  'terminal.reconnectHint': { ko: '터미널 연결을 끊고 다시 잇습니다. 세션은 그대로 유지됩니다.', en: 'Drop the terminal connection and connect again. The session keeps running.', ja: 'ターミナルの接続を切ってつなぎ直します。セッションはそのまま残ります。' },
   'terminal.minimize': { ko: '최소화', en: 'Minimise', ja: '最小化' },
   'terminal.maximize': { ko: '최대화', en: 'Maximise', ja: '最大化' },
   'terminal.restoreSize': { ko: '이전 크기', en: 'Restore size', ja: '元のサイズ' },
