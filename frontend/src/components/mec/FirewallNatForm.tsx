@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { mecPost } from '../../hooks/mec/useMecApi';
 import { PublicIp } from '../../types/mec';
@@ -65,7 +66,7 @@ export default function FirewallNatForm({
       if (res.error) setErr(res.error.message);
       else await onCreated();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }

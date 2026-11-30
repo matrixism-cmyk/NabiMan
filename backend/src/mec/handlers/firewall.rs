@@ -1,5 +1,6 @@
 use super::util::{
-    created, current_user, from_service_error, list_response, no_content, ok_response,
+    created, current_user, from_service_error, from_system_error, list_response, no_content,
+    ok_response,
 };
 use crate::mec::MecState;
 use crate::models::mec::{CreateNatRuleRequest, UpdateNatRuleRequest};
@@ -8,14 +9,14 @@ use actix_web::{web, HttpRequest, HttpResponse};
 pub async fn public_ips(state: web::Data<MecState>) -> HttpResponse {
     match state.services.axgate.list_public_ips().await {
         Ok(v) => list_response(v),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("axgate", e),
     }
 }
 
 pub async fn list_nat(state: web::Data<MecState>) -> HttpResponse {
     match state.services.axgate.list_nat_rules().await {
         Ok(v) => list_response(v),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("axgate", e),
     }
 }
 
@@ -53,7 +54,7 @@ pub async fn add_nat(
         }
         Err(e) => {
             audit.failure(e.to_string());
-            from_service_error(e)
+            from_system_error("axgate", e)
         }
     }
 }
@@ -86,7 +87,7 @@ pub async fn delete_nat(
         }
         Err(e) => {
             audit.failure(e.to_string());
-            from_service_error(e)
+            from_system_error("axgate", e)
         }
     }
 }
@@ -114,7 +115,7 @@ pub async fn patch_nat(
     if let Some(enabled) = body.enabled {
         if let Err(e) = state.services.axgate.toggle_nat_rule(&id, enabled).await {
             audit.failure(e.to_string());
-            return from_service_error(e);
+            return from_system_error("axgate", e);
         }
     }
     audit.success(None);
@@ -124,13 +125,13 @@ pub async fn patch_nat(
 pub async fn security_policies(state: web::Data<MecState>) -> HttpResponse {
     match state.services.axgate.list_security_policies().await {
         Ok(v) => list_response(v),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("axgate", e),
     }
 }
 
 pub async fn sync(state: web::Data<MecState>) -> HttpResponse {
     match state.services.axgate.sync_running_config().await {
         Ok(r) => ok_response(r),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("axgate", e),
     }
 }

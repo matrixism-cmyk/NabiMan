@@ -7,9 +7,12 @@ import {
   mecPost,
   mecDelete,
 } from '../../hooks/mec/useMecApi';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import {
   ErrorBanner,
+  MecNotice,
   PanelLayout,
+  useSystemOff,
   SortableTable,
   StatusBadge,
   Toolbar,
@@ -25,7 +28,7 @@ interface RancherUser {
 
 export default function MecUsersPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<RancherUser>(
+  const { data, loading, failure, refetch } = useMecList<RancherUser>(
     '/api/mec/v1/users',
     60_000,
   );
@@ -35,6 +38,8 @@ export default function MecUsersPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<BootstrapCredentials | null>(null);
   const [filter, setFilter] = useState('');
+  // Without Rancher there is nobody to add a user to.
+  const off = useSystemOff(failure);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +55,7 @@ export default function MecUsersPanel() {
         await refetch();
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -69,7 +74,7 @@ export default function MecUsersPanel() {
       await mecDelete(`/api/mec/v1/users/${encodeURIComponent(u.id)}`, u.id);
       await refetch();
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     }
   };
 
@@ -107,19 +112,20 @@ export default function MecUsersPanel() {
   return (
     <PanelLayout
       title={t('mec.users.title')}
-      subtitle={t('mec.users.subtitle', { total: users.length, enabled })}
+      subtitle={failure ? undefined : t('mec.users.subtitle', { total: users.length, enabled })}
       actions={
         <>
           <button className="btn btn-secondary" onClick={refetch}>
             {t('mec.action.refresh')}
           </button>
-          <button className="btn btn-primary" onClick={() => setShowAdd((v) => !v)}>
+          <button className="btn btn-primary" disabled={!!off} title={off} onClick={() => setShowAdd((v) => !v)}>
             {showAdd ? t('mec.users.cancel') : t('mec.users.addUser')}
           </button>
         </>
       }
     >
-      <ErrorBanner error={error || err || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
+      <ErrorBanner error={err || undefined} />
 
       {credentials && <InitialCredentials credentials={credentials} onDone={() => setCredentials(null)} />}
 

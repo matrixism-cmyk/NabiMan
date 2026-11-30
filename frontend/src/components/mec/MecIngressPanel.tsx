@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { useMecWrite } from '../../hooks/mec/useMecAccess';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { useMecList, mecPost, mecDelete } from '../../hooks/mec/useMecApi';
 import {
   ErrorBanner,
+  MecNotice,
   PanelLayout,
   SortableTable,
   Toolbar,
@@ -34,7 +37,8 @@ function humanize(secs: number): string {
 
 export default function MecIngressPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<IngressRow>(
+  const write = useMecWrite();
+  const { data, loading, failure, refetch } = useMecList<IngressRow>(
     '/api/mec/v1/network/ingresses',
     60_000,
   );
@@ -75,7 +79,7 @@ export default function MecIngressPanel() {
         await refetch();
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -97,7 +101,7 @@ export default function MecIngressPanel() {
       );
       await refetch();
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     }
   };
 
@@ -110,13 +114,14 @@ export default function MecIngressPanel() {
           <button className="btn btn-secondary" onClick={refetch}>
             {t('mec.action.refresh')}
           </button>
-          <button className="btn btn-primary" onClick={() => setShowAdd((v) => !v)}>
+          <button className="btn btn-primary" disabled={write.blocked} title={write.why} onClick={() => setShowAdd((v) => !v)}>
             {showAdd ? t('mec.ingress.cancel') : t('mec.ingress.add')}
           </button>
         </>
       }
     >
-      <ErrorBanner error={error || err || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
+      <ErrorBanner error={err || undefined} />
 
       {showAdd && (
         <form
@@ -291,6 +296,8 @@ export default function MecIngressPanel() {
             render: (i) => (
               <button
                 className="btn btn-danger btn-small"
+                disabled={write.blocked}
+                title={write.why}
                 onClick={() => remove(i.namespace, i.name)}
               >
                 {t('mec.ingress.delete')}

@@ -3,6 +3,7 @@ pub mod audit;
 pub mod audit_helper;
 pub mod dashboard;
 pub mod dashboard_sse;
+pub mod dashboard_summary;
 pub mod discover;
 pub mod docs;
 pub mod firewall;

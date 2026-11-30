@@ -75,4 +75,8 @@ pub struct LiveSnapshot {
     /// connected/enabled (honest placeholder, never fabricated).
     #[serde(default)]
     pub vpn_sessions: Vec<super::VpnSession>,
+    /// What is missing above because its source is not connected: `axgate`
+    /// (VPN sessions), `metrics-server` (CPU/memory use).
+    #[serde(default)]
+    pub unavailable: Vec<crate::mec::services::UnavailablePart>,
 }

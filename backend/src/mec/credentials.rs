@@ -60,6 +60,11 @@ pub fn safe_error(error: ServiceError) -> ServiceError {
         ServiceError::Unavailable(_) => {
             ServiceError::Unavailable("Rancher credential service unavailable".into())
         }
+        // Says only that Rancher is not set up: nothing of the request in it.
+        e @ ServiceError::NotConfigured { .. } => e,
+        ServiceError::ForbiddenUpstream { .. } => {
+            ServiceError::Forbidden("Rancher credential authorization denied".into())
+        }
         ServiceError::Internal(_) => {
             ServiceError::Internal("Rancher credential operation failed".into())
         }

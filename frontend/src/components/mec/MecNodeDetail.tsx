@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ReadOnlyBadge, WriteArea } from './common';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { useMecApi, mecPost, mecPatch } from '../../hooks/mec/useMecApi';
 import { MecNode, Taint } from '../../types/mec';
@@ -35,7 +37,7 @@ export default function MecNodeDetail({ nodeName, onClose }: Props) {
       if (res.error) setActionErr(res.error.message);
       else await refetch();
     } catch (e) {
-      setActionErr(String(e));
+      setActionErr(mecErrorText(e, t));
     }
   };
 
@@ -55,7 +57,7 @@ export default function MecNodeDetail({ nodeName, onClose }: Props) {
       if (res.error) setActionErr(res.error.message);
       else await refetch();
     } catch (e) {
-      setActionErr(String(e));
+      setActionErr(mecErrorText(e, t));
     }
   };
 
@@ -75,14 +77,14 @@ export default function MecNodeDetail({ nodeName, onClose }: Props) {
       if (res.error) setActionErr(res.error.message);
       else await refetch();
     } catch (e) {
-      setActionErr(String(e));
+      setActionErr(mecErrorText(e, t));
     }
   };
 
   return (
     <div className="panel">
       <div className="panel-header">
-        <h2>{t('mec.node.detailTitle', { name: node.name })}</h2>
+        <h2>{t('mec.node.detailTitle', { name: node.name })}<ReadOnlyBadge /></h2>
         <button className="btn btn-secondary" onClick={onClose}>
           {t('mec.node.backToList')}
         </button>
@@ -143,21 +145,20 @@ export default function MecNodeDetail({ nodeName, onClose }: Props) {
               value={String(node.gpu_info.replicas ?? '-')}
             />
           </div>
-          <NodeGpuModeForm
-            currentMode={node.gpu_info.mode}
-            onSwitch={handleSwitchGpu}
-          />
+          <WriteArea>
+            <NodeGpuModeForm currentMode={node.gpu_info.mode} onSwitch={handleSwitchGpu} />
+          </WriteArea>
         </div>
       )}
 
       <div className="panel-card" style={{ marginBottom: '16px' }}>
         <h3 style={{ marginTop: 0 }}>Taints</h3>
-        <NodeTaintsEditor taints={node.taints} onPatch={handleTaintPatch} />
+        <WriteArea><NodeTaintsEditor taints={node.taints} onPatch={handleTaintPatch} /></WriteArea>
       </div>
 
       <div className="panel-card">
         <h3 style={{ marginTop: 0 }}>Labels</h3>
-        <NodeLabelsEditor labels={node.labels} onPatch={handleLabelPatch} />
+        <WriteArea><NodeLabelsEditor labels={node.labels} onPatch={handleLabelPatch} /></WriteArea>
       </div>
     </div>
   );

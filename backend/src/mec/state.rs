@@ -28,6 +28,8 @@ pub struct MecState {
     /// The dashboard poller's failures, damped in the log and shown in the
     /// health summary (`dashboard_poll`).
     pub dashboard_poll: Arc<std::sync::Mutex<crate::observability::damp::Repeats>>,
+    /// Whether the cluster connection may write, as last asked (`health/summary`).
+    pub write_access: super::write_access::WriteAccess,
 }
 
 impl MecState {
@@ -51,6 +53,7 @@ impl MecState {
             docs_store,
             channels: None,
             live_tx,
+            write_access: Default::default(),
             dashboard_poll: Arc::new(std::sync::Mutex::new(crate::observability::damp::Repeats::new(
                 std::time::Duration::from_secs(600),
             ))),

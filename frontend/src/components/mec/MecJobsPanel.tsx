@@ -6,7 +6,7 @@ import RecoveryInspection from './RecoveryInspection';
 import { useApi } from '../../shared/api/useApi';
 import { MemberUser } from '../MembershipEditor';
 import {
-  ErrorBanner,
+  MecNotice,
   PanelLayout,
   SortableTable,
   StatusBadge,
@@ -62,7 +62,7 @@ function ProgressBar({ value, tone }: { value: number; tone: string }) {
 
 export default function MecJobsPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<JobSummary>(
+  const { data, loading, failure, refetch } = useMecList<JobSummary>(
     '/api/mec/v1/jobs',
     5_000,
   );
@@ -86,7 +86,7 @@ export default function MecJobsPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
 
       {streamingId && (
         <div

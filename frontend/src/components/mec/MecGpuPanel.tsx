@@ -5,7 +5,7 @@ import { GpuOverview } from '../../types/mec';
 import {
   BarChart,
   DonutChart,
-  ErrorBanner,
+  MecNotice,
   MetricCard,
   MetricGrid,
   PanelLayout,
@@ -29,7 +29,7 @@ function modelColor(m: string): string {
 
 export default function MecGpuPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecApi<GpuOverview>(
+  const { data, loading, failure, refetch } = useMecApi<GpuOverview>(
     '/api/mec/v1/gpu/overview',
     30_000,
   );
@@ -48,7 +48,7 @@ export default function MecGpuPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
       {loading && !data && <div style={{ color: 'var(--text-secondary)' }}>{t('mec.state.loading')}</div>}
 
       {data && (

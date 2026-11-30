@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { useMecList, mecPost } from '../../hooks/mec/useMecApi';
 import {
   ErrorBanner,
+  MecNotice,
   PanelLayout,
   SortableTable,
   StatusBadge,
@@ -19,7 +21,7 @@ interface DiscoveredTenant {
 
 export default function MecDiscoveryPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<DiscoveredTenant>(
+  const { data, loading, failure, refetch } = useMecList<DiscoveredTenant>(
     '/api/mec/v1/tenants/discover',
     60_000,
   );
@@ -38,7 +40,7 @@ export default function MecDiscoveryPanel() {
       if (res.error) setActionErr(res.error.message);
       else await refetch();
     } catch (e) {
-      setActionErr(String(e));
+      setActionErr(mecErrorText(e, t));
     } finally {
       setBusyId(null);
     }
@@ -57,7 +59,7 @@ export default function MecDiscoveryPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
       <ErrorBanner error={actionErr || undefined} />
 
       <div

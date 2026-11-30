@@ -157,6 +157,7 @@ MEC 연동 설정의 자세한 뜻은 [MEC 운영 문서](../mec-management/07-r
 | `mec_axgate_host`, `mec_axgate_port`, `mec_axgate_user`, `mec_axgate_timeout` | `NABIMAN_MEC_AXGATE_HOST`, `NABIMAN_MEC_AXGATE_PORT`, `NABIMAN_MEC_AXGATE_USER`, `NABIMAN_MEC_AXGATE_TIMEOUT` | 없음, `2222`, 없음, `30`(초) | AXGATE 방화벽 CLI |
 | — (비밀) | `NABIMAN_MEC_AXGATE_PASSWORD` | 없음 | AXGATE 비밀번호 |
 | `mec_axgate_host_key_sha256`, `mec_axgate_legacy_until` | `NABIMAN_MEC_AXGATE_HOST_KEY_SHA256`, `NABIMAN_MEC_AXGATE_LEGACY_UNTIL` | 없음 | AXGATE 호스트 키 고정, 구식 키 허용 기한 |
+| `mec_axgate_read_only` | `NABIMAN_MEC_AXGATE_READ_ONLY` | 꺼짐 | 켜면(`1`·`true`·`yes`·`on`) AXGATE를 보기만 합니다. NAT 규칙 추가·삭제·켜기/끄기를 SSH 접속 전에 거절하고(403 `FORBIDDEN_UPSTREAM`, `system: axgate`), SSH 세션에서도 `show …`와 `terminal length 0` 외의 명령은 보내지 않습니다. 관리자 CLI 계정을 연결할 때 켜 두세요 |
 | `mec_axgate_vpn`, `mec_axgate_debug`, `mec_axgate_dump_config` | `NABIMAN_MEC_AXGATE_VPN`, `NABIMAN_MEC_AXGATE_DEBUG`, `NABIMAN_MEC_AXGATE_DUMP_CONFIG` | 꺼짐 | VPN 세션 조회, 디버그 출력, 설정 덤프(값이 있으면 켜짐) |
 
 ### 서버실 랙

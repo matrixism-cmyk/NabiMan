@@ -117,6 +117,7 @@ async fn ssh_fixture_algorithm(
         timeout_secs: 15,
         host_key_sha256: trusted,
         legacy_until: allow_legacy.then(|| (Utc::now() + ChronoDuration::hours(1)).to_rfc3339()),
+        read_only: false,
     })
     .await;
     if expected_matches && (!legacy_server || allow_legacy) {
@@ -167,6 +168,7 @@ async fn missing_trust_blocks_before_opening_a_socket() {
         timeout_secs: 15,
         host_key_sha256: String::new(),
         legacy_until: None,
+        read_only: false,
     })
     .await;
     assert!(result.is_err());

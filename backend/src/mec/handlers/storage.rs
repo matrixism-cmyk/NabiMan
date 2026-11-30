@@ -1,4 +1,4 @@
-use super::util::{created, from_service_error, list_response, ok_response};
+use super::util::{created, from_service_error, from_system_error, list_response, ok_response};
 use crate::mec::MecState;
 use actix_web::{web, HttpResponse};
 use serde::Deserialize;
@@ -25,7 +25,7 @@ pub async fn pvcs(state: web::Data<MecState>) -> HttpResponse {
 pub async fn harbor_projects(state: web::Data<MecState>) -> HttpResponse {
     match state.services.harbor.list_projects().await {
         Ok(p) => list_response(p),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("harbor", e),
     }
 }
 
@@ -47,7 +47,7 @@ pub async fn create_harbor_project(
         .await
     {
         Ok(p) => created(p),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("harbor", e),
     }
 }
 
@@ -57,6 +57,6 @@ pub async fn harbor_repositories(
 ) -> HttpResponse {
     match state.services.harbor.list_repositories(&path).await {
         Ok(r) => list_response(r),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("harbor", e),
     }
 }

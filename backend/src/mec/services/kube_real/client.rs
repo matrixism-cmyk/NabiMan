@@ -236,18 +236,62 @@ impl KubeService for KubeReal {
             error: None,
         })
     }
+
+    async fn can_write(&self) -> ServiceResult<bool> {
+        super::access::can_create_namespaces(&self.client).await
+    }
 }
 
-pub(super) fn upstream_err<E: std::fmt::Display>(e: E) -> ServiceError {
-    ServiceError::Upstream {
-        source: "kubernetes".into(),
-        message: e.to_string(),
+/// A cluster error as ours. A 403 is the cluster refusing this account — on a
+/// read-only connection, every change — and is told apart from a fault.
+pub(super) fn upstream_err(e: kube::Error) -> ServiceError {
+    match &e {
+        kube::Error::Api(ae) if ae.code == 403 => ServiceError::ForbiddenUpstream {
+            source: "kubernetes".into(),
+            message: ae.message.clone(),
+        },
+        _ => ServiceError::Upstream {
+            source: "kubernetes".into(),
+            message: e.to_string(),
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn api_error(code: u16, message: &str) -> kube::Error {
+        kube::Error::Api(kube::core::ErrorResponse {
+            status: "Failure".into(),
+            message: message.into(),
+            reason: "Forbidden".into(),
+            code,
+        })
+    }
+
+    #[test]
+    fn a_cluster_403_becomes_forbidden_upstream_with_the_clusters_own_words() {
+        let words = "namespaces is forbidden: User \"system:serviceaccount:nabi:default\" cannot create resource \"namespaces\"";
+        let e = upstream_err(api_error(403, words));
+        assert_eq!(e.code(), "FORBIDDEN_UPSTREAM");
+        assert_eq!(e.http_status(), 403);
+        assert!(matches!(&e, ServiceError::ForbiddenUpstream { source, message }
+            if source == "kubernetes" && message == words));
+    }
+
+    #[test]
+    fn other_cluster_errors_stay_upstream_errors() {
+        for code in [401, 409, 500, 503] {
+            let e = upstream_err(api_error(code, "no"));
+            assert_eq!(e.code(), "UPSTREAM_ERROR", "{code}");
+        }
+        // A missing object behind a refusal is still a refusal, not "not found".
+        let e = super::super::nodes::map_not_found(api_error(403, "no"), "node x");
+        assert_eq!(e.code(), "FORBIDDEN_UPSTREAM");
+        let e = super::super::nodes::map_not_found(api_error(404, "no"), "node x");
+        assert_eq!(e.code(), "NOT_FOUND");
+    }
 
     #[test]
     fn config_from_env() {

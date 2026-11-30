@@ -1,4 +1,5 @@
 import DelegatedManagedGrant from './DelegatedManagedGrant';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import MembershipOperations from './MembershipOperations';
 import ManagedMembershipPolicies from './ManagedMembershipPolicies';
 import { useApi } from '../../shared/api/useApi';
@@ -74,7 +75,7 @@ export default function TenantMembersTab({ tenantId }: Props) {
         await refetch();
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setOperationRevision(value => value + 1);
       setBusy(false);
@@ -89,7 +90,7 @@ export default function TenantMembersTab({ tenantId }: Props) {
       );
       await refetch();
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally { setOperationRevision(value => value + 1); }
   };
 

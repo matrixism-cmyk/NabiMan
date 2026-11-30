@@ -79,6 +79,11 @@ pub trait KubeService: Send + Sync {
     async fn list_events(&self, limit: u32) -> ServiceResult<Vec<ClusterEvent>>;
 
     async fn health_check(&self) -> ServiceResult<KubeHealth>;
+
+    /// Whether this connection may change the cluster, asked of the cluster's
+    /// own access review (may it create a namespace?) — never by trying a
+    /// write. An error means the question could not be asked.
+    async fn can_write(&self) -> ServiceResult<bool>;
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

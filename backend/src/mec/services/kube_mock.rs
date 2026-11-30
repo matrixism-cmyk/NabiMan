@@ -354,6 +354,10 @@ impl KubeService for KubeMock {
             error: None,
         })
     }
+
+    async fn can_write(&self) -> ServiceResult<bool> {
+        Ok(true)
+    }
 }
 
 #[cfg(test)]

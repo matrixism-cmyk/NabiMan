@@ -34,6 +34,22 @@ fn legacy_preferred() -> Preferred {
 pub struct AxgateSession {
     handle: Handle<SshClient>,
     password: String,
+    read_only: bool,
+}
+
+/// On a read-only connection the only lines ever sent are `show …` and
+/// `terminal length 0`. Anything else — `configure terminal`, `write memory`,
+/// a rule — is refused here, whoever asked, before a channel is opened.
+pub(super) fn refuse_changes(read_only: bool, commands: &[&str]) -> ServiceResult<()> {
+    let looks = |c: &str| {
+        let c = c.trim();
+        c == "terminal length 0" || c == "show" || c.starts_with("show ")
+    };
+    // One line is one command: a second one smuggled in after a newline is not a `show`.
+    if read_only && !commands.iter().all(|c| looks(c) && !c.contains(['\n', '\r', ';', '|'])) {
+        return Err(super::client::read_only_refusal());
+    }
+    Ok(())
 }
 
 struct SshClient {
@@ -111,6 +127,7 @@ impl AxgateSession {
         Ok(Self {
             handle,
             password: cfg.password.clone(),
+            read_only: cfg.read_only,
         })
     }
 
@@ -127,6 +144,7 @@ impl AxgateSession {
     }
 
     pub async fn run_commands(&mut self, commands: &[&str]) -> ServiceResult<String> {
+        refuse_changes(self.read_only, commands)?;
         let mut channel = self.handle.channel_open_session().await.map_err(upstream)?;
         channel
             .request_pty(true, "vt100", 200, 50, 0, 0, &[])
@@ -246,3 +264,48 @@ async fn read_until_idle(
 #[cfg(test)]
 #[path = "host_trust_tests.rs"]
 mod host_trust_tests;
+
+#[cfg(test)]
+mod read_only_tests {
+    use super::refuse_changes;
+
+    #[test]
+    fn a_read_only_session_sends_only_show_and_paging() {
+        for ok in [
+            &["show running-config"][..],
+            &["show sslvpn tunnel"],
+            &["terminal length 0", "show running-config"],
+            &[" show running-config "],
+            &[],
+        ] {
+            assert!(refuse_changes(true, ok).is_ok(), "{ok:?}");
+        }
+    }
+
+    #[test]
+    fn a_read_only_session_refuses_everything_else() {
+        for bad in [
+            &["configure terminal"][..],
+            &["write memory"],
+            &["no ip nat policy from untrust to trust 10"],
+            &["show running-config", "configure terminal"],
+            &["configure terminal", "ip nat policy from untrust to trust 10", "no enable", "exit", "write memory"],
+            &["showme"],
+            &["terminal length 0 extra"],
+            &["show running-config\nconfigure terminal"],
+            &["show running-config; write memory"],
+            &["show running-config | write memory"],
+            &["exit"],
+            &[""],
+        ] {
+            let err = refuse_changes(true, bad).unwrap_err();
+            assert_eq!(err.code(), "FORBIDDEN_UPSTREAM", "{bad:?}");
+            assert_eq!(err.outage(), Some(("axgate", "forbidden")));
+        }
+    }
+
+    #[test]
+    fn an_ordinary_session_is_not_restricted() {
+        assert!(refuse_changes(false, &["configure terminal", "write memory"]).is_ok());
+    }
+}

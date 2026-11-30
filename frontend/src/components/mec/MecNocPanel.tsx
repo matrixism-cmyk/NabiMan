@@ -8,7 +8,7 @@ import { useStaleWatchdog } from '../../hooks/mec/useStaleWatchdog';
 import { useWakeLock } from '../../hooks/mec/useWakeLock';
 import { ClusterEvent, LiveSnapshot, VpnSession } from '../../types/mec';
 import {
-  BarChart, DonutChart, ErrorBanner, LiveIndicator, MetricCard, MetricGrid,
+  BarChart, DonutChart, MecNotice, LiveIndicator, MetricCard, MetricGrid,
   PanelLayout, Section, SortableTable, StatusBadge,
 } from './common';
 import SeverityRollup from './noc/SeverityRollup';
@@ -51,7 +51,7 @@ export default function MecNocPanel({ onNavigate, onEnterFocus }: Props) {
   const stream = useDashboardStream<LiveSnapshot>('/api/mec/v1/dashboard/live/stream');
   const poll = useMecApi<LiveSnapshot>(stream.degraded ? '/api/mec/v1/dashboard/live' : '', REFRESH);
   const s = stream.data ?? poll.data;
-  const err = stream.degraded ? (poll.error || stream.error) : null;
+  const err = stream.degraded ? (poll.failure || (stream.error ? { message: stream.error } : null)) : null;
 
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   useEffect(() => { if (s) setLastUpdated(Date.now()); }, [s]);
@@ -100,7 +100,10 @@ export default function MecNocPanel({ onNavigate, onEnterFocus }: Props) {
         </>
       }
     >
-      <ErrorBanner error={err || undefined} />
+      <MecNotice issue={err} whole onRetry={poll.refetch} />
+      {s?.unavailable?.filter((u) => u.system === 'metrics-server').map((u) => (
+        <MecNotice key={u.system} issue={u} meaning={t('mec.notice.metrics')} />
+      ))}
       {!s && !err && <div style={{ color: 'var(--text-secondary)' }}>{t('noc.loading')}</div>}
 
       {s && (

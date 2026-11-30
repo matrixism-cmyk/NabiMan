@@ -14,9 +14,9 @@ impl UnavailableService {
         Self { source, reason }
     }
     fn reject<T>(&self) -> super::ServiceResult<T> {
-        Err(super::ServiceError::Unavailable(format!(
-            "{}: {}",
-            self.source, self.reason
-        )))
+        Err(super::ServiceError::NotConfigured {
+            system: self.source.to_string(),
+            message: self.reason.to_string(),
+        })
     }
 }

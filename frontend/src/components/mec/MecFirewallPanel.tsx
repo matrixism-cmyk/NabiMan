@@ -3,8 +3,11 @@ import { useT } from '../../i18n';
 import { useMecList, mecDelete } from '../../hooks/mec/useMecApi';
 import { NatRule, PublicIp } from '../../types/mec';
 import FirewallNatForm from './FirewallNatForm';
+import { mecErrorText } from '../../hooks/mec/mecError';
+import { useMecWrite } from '../../hooks/mec/useMecAccess';
 import {
   ErrorBanner,
+  MecNotice,
   MetricCard,
   MetricGrid,
   PanelLayout,
@@ -12,12 +15,10 @@ import {
   SortableTable,
   StatusBadge,
   Toolbar,
+  useSystemOff,
 } from './common';
 
-function sourceDisplay(s: NatRule['source']): string {
-  if ('any' in s) return 'any';
-  return s.groups.join(', ');
-}
+const sourceDisplay = (s: NatRule['source']): string => ('any' in s ? 'any' : s.groups.join(', '));
 
 /// Find NAT rule(s) that map to this public IP (destination contains IP/32).
 function findRulesForIp(rules: NatRule[], ip: string): NatRule[] {
@@ -45,15 +46,14 @@ export default function MecFirewallPanel() {
     (p) => p.status === 'assigned' || p.status === 'system_reserved',
   ).length;
 
-  const refresh = () => {
-    rules.refetch();
-    ips.refetch();
-  };
+  const refresh = () => { rules.refetch(); ips.refetch(); };
+  // Both lists are AXGATE's: one notice for the pair. No changes while it is away or read-only.
+  const failure = rules.failure || ips.failure;
+  const axgateWrite = useMecWrite('axgate');
+  const off = useSystemOff(failure) ?? axgateWrite.why;
+  const cardOff = failure ? t('mec.notice.cardOff') : null;
 
-  const onAssignClick = (ip: string) => {
-    setPrefillIp(ip);
-    setShowAdd(true);
-  };
+  const onAssignClick = (ip: string) => { setPrefillIp(ip); setShowAdd(true); };
 
   const onReleaseClick = async (ip: string) => {
     const matched = findRulesForIp(natRules, ip);
@@ -84,7 +84,7 @@ export default function MecFirewallPanel() {
       }
       await refresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusyIp(null);
     }
@@ -103,18 +103,15 @@ export default function MecFirewallPanel() {
       await mecDelete(`/api/mec/v1/firewall/nat-rules/${id}`, id);
       await refresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(mecErrorText(e, t));
     }
   };
 
   return (
     <PanelLayout
-      title={t('mec.fw.title')}
-      subtitle={t('mec.fw.subtitle', {
-        active: activeNat,
-        total: natRules.length,
-        assigned: assignedIp,
-        available: availableIp,
+      title={t('mec.fw.title')} readOnly="axgate"
+      subtitle={failure ? undefined : t('mec.fw.subtitle', {
+        active: activeNat, total: natRules.length, assigned: assignedIp, available: availableIp,
       })}
       actions={
         <>
@@ -123,32 +120,32 @@ export default function MecFirewallPanel() {
           </button>
           <button
             className="btn btn-primary"
-            onClick={() => {
-              setPrefillIp(null);
-              setShowAdd((v) => !v);
-            }}
+            disabled={!!off}
+            title={off}
+            onClick={() => { setPrefillIp(null); setShowAdd((v) => !v); }}
           >
             {showAdd ? t('mec.fw.cancel') : t('mec.fw.addRule')}
           </button>
         </>
       }
     >
-      <ErrorBanner error={rules.error || ips.error || err || undefined} />
+      <MecNotice issue={failure} whole onRetry={refresh} />
+      <ErrorBanner error={err || undefined} />
 
       <MetricGrid>
         <MetricCard
           label={t('mec.fw.natRulesCard')}
-          value={activeNat}
-          unit={`/ ${natRules.length}`}
-          helper={t('mec.fw.natInactive', { count: natRules.length - activeNat })}
-          tone="info"
+          value={cardOff ?? activeNat}
+          unit={cardOff ? undefined : `/ ${natRules.length}`}
+          helper={cardOff ? undefined : t('mec.fw.natInactive', { count: natRules.length - activeNat })}
+          tone={cardOff ? 'neutral' : 'info'}
         />
         <MetricCard
           label={t('mec.fw.publicIpCard')}
-          value={assignedIp}
-          unit={`/ ${publicIps.length}`}
-          helper={t('mec.fw.ipAvailable', { count: availableIp })}
-          tone={availableIp === 0 ? 'warning' : 'info'}
+          value={cardOff ?? assignedIp}
+          unit={cardOff ? undefined : `/ ${publicIps.length}`}
+          helper={cardOff ? undefined : t('mec.fw.ipAvailable', { count: availableIp })}
+          tone={cardOff ? 'neutral' : availableIp === 0 ? 'warning' : 'info'}
         />
       </MetricGrid>
 
@@ -182,7 +179,7 @@ export default function MecFirewallPanel() {
           filter={ipFilter}
           defaultSortKey="ip"
           rowKey={(p) => p.ip}
-          emptyMessage={t('mec.fw.noPublicIp')}
+          emptyMessage={cardOff ?? t('mec.fw.noPublicIp')}
           columns={[
             {
               key: 'ip',
@@ -256,7 +253,7 @@ export default function MecFirewallPanel() {
                 if (p.status === 'available') {
                   return (
                     <button
-                      className="btn btn-primary btn-small"
+                      className="btn btn-primary btn-small" disabled={!!off} title={off}
                       onClick={() => onAssignClick(p.ip)}
                     >
                       {t('mec.fw.assign')}
@@ -266,7 +263,7 @@ export default function MecFirewallPanel() {
                 return (
                   <button
                     className="btn btn-danger btn-small"
-                    disabled={busyIp === p.ip}
+                    disabled={busyIp === p.ip || !!off} title={off}
                     onClick={() => onReleaseClick(p.ip)}
                   >
                     {busyIp === p.ip ? t('mec.fw.releasing') : t('mec.fw.release')}
@@ -292,7 +289,7 @@ export default function MecFirewallPanel() {
           filter={natFilter}
           defaultSortKey="id"
           rowKey={(r) => `${r.from_zone}-${r.to_zone}-${r.id}`}
-          emptyMessage={t('mec.fw.noNatRules')}
+          emptyMessage={cardOff ?? t('mec.fw.noNatRules')}
           columns={[
             {
               key: 'id',
@@ -385,7 +382,7 @@ export default function MecFirewallPanel() {
               width: '80px',
               render: (r) => (
                 <button
-                  className="btn btn-danger btn-small"
+                  className="btn btn-danger btn-small" disabled={!!off} title={off}
                   onClick={() => onDeleteRule(r.id)}
                 >
                   {t('mec.fw.delete')}

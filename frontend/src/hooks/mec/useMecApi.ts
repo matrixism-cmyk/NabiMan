@@ -3,6 +3,7 @@ import { useT } from '../../shared/i18n';
 import { MecListResponse, MecResponse } from '../../types/mec';
 import { fetchWithRefresh } from '../../shared/api/useApi';
 import { useVisibleInterval } from '../../shared/ui/useVisibleInterval';
+import { MecApiError, MecIssue, issueFromEnvelope, issueFromResponse, issueOf } from './mecError';
 
 const API_BASE = process.env.REACT_APP_API_URL || '';
 
@@ -12,8 +13,10 @@ async function fetchMec<T>(endpoint: string, init?: RequestInit): Promise<T> {
   // gone — so MEC pages no longer surface the raw 401 body on session timeout.
   const res = await fetchWithRefresh(`${API_BASE}${endpoint}`, init);
   if (!res.ok && res.status !== 404) {
-    const body = await res.text();
-    throw new Error(body || `HTTP ${res.status}`);
+    // The body is read for its error code and message, never shown as it is.
+    const issue = issueFromResponse(res.status, await res.text());
+    const method = (init?.method || 'GET').toUpperCase();
+    throw new MecApiError({ ...issue, write: method !== 'GET' && method !== 'HEAD' });
   }
   return res.json() as Promise<T>;
 }
@@ -24,7 +27,7 @@ export async function mecGet<T>(endpoint: string): Promise<MecResponse<T>> {
 
 export async function mecList<T>(endpoint: string): Promise<MecListResponse<T>> {
   const res = await fetchMec<MecListResponse<T> & Pick<MecResponse<T>, 'error'>>(endpoint);
-  if (res.error) throw new Error(res.error.message || res.error.code || 'MEC list request failed');
+  if (res.error) throw new MecApiError(issueFromEnvelope(res) || { message: 'MEC list request failed' });
   if (!Array.isArray(res.data)) throw new Error('Invalid MEC list response');
   return res;
 }
@@ -54,13 +57,15 @@ interface UseMecApiResult<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
+  /** The same failure with its code, system and reason, for `MecNotice`. */
+  failure: MecIssue | null;
   refetch: () => Promise<void>;
 }
 
 export function useMecApi<T>(endpoint: string, interval?: number): UseMecApiResult<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<MecIssue | null>(null);
   // Read through a ref, so a language change does not fetch again.
   const { t } = useT();
   const tRef = useRef(t);
@@ -74,13 +79,13 @@ export function useMecApi<T>(endpoint: string, interval?: number): UseMecApiResu
     try {
       const res = await mecGet<T>(endpoint);
       if (res.error) {
-        setError(res.error.message);
+        setFailure(issueFromEnvelope(res) || { message: res.error.message });
       } else if (res.data !== undefined) {
         setData(res.data);
-        setError(null);
+        setFailure(null);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current('common.networkError'));
+      setFailure(e instanceof Error ? issueOf(e) : { message: tRef.current('common.networkError') });
     } finally {
       setLoading(false);
     }
@@ -90,13 +95,13 @@ export function useMecApi<T>(endpoint: string, interval?: number): UseMecApiResu
   // A hidden tab stops polling and catches up the moment it is shown again.
   useVisibleInterval(fetchData, endpoint ? interval : 0);
 
-  return { data, loading, error, refetch: fetchData };
+  return { data, loading, error: failure?.message ?? null, failure, refetch: fetchData };
 }
 
 export function useMecList<T>(endpoint: string, interval?: number): UseMecApiResult<T[]> {
   const [data, setData] = useState<T[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<MecIssue | null>(null);
   // Read through a ref, so a language change does not fetch again.
   const { t } = useT();
   const tRef = useRef(t);
@@ -110,10 +115,10 @@ export function useMecList<T>(endpoint: string, interval?: number): UseMecApiRes
     try {
       const res = await mecList<T>(endpoint);
       setData(res.data);
-      setError(null);
+      setFailure(null);
     } catch (e) {
       setData(null);
-      setError(e instanceof Error ? e.message : tRef.current('common.networkError'));
+      setFailure(e instanceof Error ? issueOf(e) : { message: tRef.current('common.networkError') });
     } finally {
       setLoading(false);
     }
@@ -123,5 +128,5 @@ export function useMecList<T>(endpoint: string, interval?: number): UseMecApiRes
   // A hidden tab stops polling and catches up the moment it is shown again.
   useVisibleInterval(fetchData, endpoint ? interval : 0);
 
-  return { data, loading, error, refetch: fetchData };
+  return { data, loading, error: failure?.message ?? null, failure, refetch: fetchData };
 }

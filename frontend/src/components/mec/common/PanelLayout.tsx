@@ -1,10 +1,15 @@
 import React from 'react';
+import { useT } from '../../../i18n';
+import { issueOf, issueText } from '../../../hooks/mec/mecError';
+import { ReadOnlyBadge } from './MecNotice';
 
 interface PanelProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  /** Whose read-only state the badge beside the title shows (default: the cluster's). */
+  readOnly?: 'kubernetes' | 'axgate';
 }
 
 /// 모든 MEC 패널이 공유하는 표준 레이아웃: 제목, 보조 텍스트, 우측 액션 버튼,
@@ -14,6 +19,7 @@ export default function PanelLayout({
   subtitle,
   actions,
   children,
+  readOnly,
 }: PanelProps) {
   return (
     <div className="panel" style={{ padding: 0 }}>
@@ -39,6 +45,7 @@ export default function PanelLayout({
             }}
           >
             {title}
+            <ReadOnlyBadge system={readOnly} />
           </h2>
           {subtitle && (
             <div
@@ -151,8 +158,12 @@ export function Field({
   );
 }
 
+/// A failed action, in one plain sentence. A response body that reached here
+/// as text is read for its message, never shown as it is.
 export function ErrorBanner({ error }: { error?: string | null }) {
+  const { t } = useT();
   if (!error) return null;
+  const shown = error.trimStart().startsWith('{') ? issueText(issueOf(error), t) : error;
   return (
     <div
       style={{
@@ -165,7 +176,7 @@ export function ErrorBanner({ error }: { error?: string | null }) {
         marginBottom: '12px',
       }}
     >
-      {error}
+      {shown}
     </div>
   );
 }

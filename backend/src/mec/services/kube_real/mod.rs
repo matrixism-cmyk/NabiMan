@@ -1,3 +1,4 @@
+mod access;
 mod client;
 mod ingress_ops;
 mod live;

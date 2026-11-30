@@ -16,6 +16,7 @@ import mecGpuStorage from './mec-gpu-storage';
 import mecFirewall from './mec-firewall';
 import mecOps from './mec-ops';
 import mecWizard from './mec-wizard';
+import mecNotice from './mec-notice';
 import noc from './noc';
 import rack from './rack';
 import rackEdit from './rack-edit';
@@ -71,6 +72,7 @@ const translations: Translations = {
   ...mecFirewall,
   ...mecOps,
   ...mecWizard,
+  ...mecNotice,
   ...noc,
   ...rack,
   ...rackEdit,

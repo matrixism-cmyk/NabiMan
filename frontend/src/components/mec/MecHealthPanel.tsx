@@ -1,13 +1,17 @@
 import React from 'react';
 import { useT } from '../../i18n';
 import { useMecApi } from '../../hooks/mec/useMecApi';
-import { ErrorBanner, PanelLayout, StatusBadge } from './common';
+import { MecNotice, PanelLayout, StatusBadge } from './common';
 
 interface HealthEntry {
   connected: boolean;
   endpoint: string;
   latency_ms?: number | null;
   error?: string | null;
+  /** Why it is not connected; absent while it is. */
+  reason?: 'not_configured' | 'unreachable' | 'forbidden' | null;
+  /** Kubernetes only: may the connection change the cluster? */
+  can_write?: boolean | null;
 }
 
 interface HealthSummary {
@@ -38,8 +42,11 @@ function StatusCard({
   entry: HealthEntry;
   icon: React.ReactNode;
 }) {
+  const { t } = useT();
   const mock = isMock(entry.endpoint);
-  const color = !entry.connected ? 'var(--danger)' : mock ? 'var(--text-muted)' : 'var(--success)';
+  // Never set up is a state of this install, not an outage.
+  const unset = !entry.connected && entry.reason === 'not_configured';
+  const color = unset || mock ? 'var(--text-muted)' : entry.connected ? 'var(--success)' : 'var(--danger)';
   return (
     <div
       style={{
@@ -73,8 +80,8 @@ function StatusCard({
           <span style={{ color, fontSize: '16px' }}>{icon}</span>
           {label}
         </h3>
-        <StatusBadge tone={mock ? 'neutral' : entry.connected}>
-          {mock ? 'Mock' : entry.connected ? 'connected' : 'disconnected'}
+        <StatusBadge tone={mock || unset ? 'neutral' : entry.connected}>
+          {mock ? 'Mock' : entry.connected ? 'connected' : unset ? t('mec.health.notSetUp') : 'disconnected'}
         </StatusBadge>
       </div>
       <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -90,12 +97,17 @@ function StatusCard({
             </StatusBadge>
           </div>
         )}
+        {entry.can_write === false && (
+          <div style={{ marginTop: '4px' }} title={t('mec.readOnly.why')}>
+            <StatusBadge tone="warning">{t('mec.readOnly.badge')}</StatusBadge>
+          </div>
+        )}
         {entry.error && (
           <div
             style={{
               marginTop: '6px',
-              color: 'var(--danger-strong)',
-              background: 'var(--danger-soft)',
+              color: unset ? 'var(--text-secondary)' : 'var(--danger-strong)',
+              background: unset ? 'var(--surface-alt)' : 'var(--danger-soft)',
               padding: '4px 8px',
               borderRadius: '4px',
               fontSize: '11px',
@@ -111,7 +123,7 @@ function StatusCard({
 
 export default function MecHealthPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecApi<HealthSummary>(
+  const { data, loading, failure, refetch } = useMecApi<HealthSummary>(
     '/api/mec/v1/health/summary',
     30_000,
   );
@@ -136,7 +148,7 @@ export default function MecHealthPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
       {loading && !data && <div style={{ color: 'var(--text-secondary)' }}>{t('mec.health.checking')}</div>}
 
       {data && (

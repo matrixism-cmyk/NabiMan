@@ -18,7 +18,7 @@ pub mod rancher_service;
 pub mod unavailable;
 
 pub use axgate_service::AxgateServiceArc;
-pub use error::{ServiceError, ServiceResult};
+pub use error::{ServiceError, ServiceResult, UnavailablePart};
 pub use harbor_service::HarborServiceArc;
 pub use kube_service::KubeServiceArc;
 pub use rancher_service::RancherServiceArc;

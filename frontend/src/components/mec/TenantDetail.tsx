@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ReadOnlyBadge, WriteArea } from './common';
 import { useT } from '../../i18n';
 import { useMecApi } from '../../hooks/mec/useMecApi';
 import { Tenant } from '../../types/mec';
@@ -49,6 +50,7 @@ export default function TenantDetail({ tenantId, onClose }: Props) {
       <div className="panel-header">
         <h2>
           {t('mec.tenant.detailHeading', { name: data.display_name })} <code style={{ fontSize: '14px' }}>({data.id})</code>
+          <ReadOnlyBadge />
         </h2>
         <div>
           <button className="btn btn-secondary" onClick={refetch} style={{ marginRight: '8px' }}>
@@ -85,7 +87,7 @@ export default function TenantDetail({ tenantId, onClose }: Props) {
       {tab === 'resources' && <TenantResourcesTab tenantId={data.id} />}
       {tab === 'quota' && <TenantQuotaTab tenantId={data.id} />}
       {tab === 'members' && <TenantMembersTab tenantId={data.id} />}
-      {tab === 'starter' && <TenantStarterKitTab tenantId={data.id} onChanged={refetch} />}
+      {tab === 'starter' && <WriteArea><TenantStarterKitTab tenantId={data.id} onChanged={refetch} /></WriteArea>}
       {tab === 'audit' && <TenantAuditTab tenantId={data.id} />}
     </div>
   );

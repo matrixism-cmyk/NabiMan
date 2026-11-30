@@ -15,6 +15,26 @@ pub struct AxgateRealConfig {
     pub timeout_secs: u64,
     pub host_key_sha256: String,
     pub legacy_until: Option<String>,
+    /// `NABIMAN_MEC_AXGATE_READ_ONLY`: only ever look at the firewall. Nothing
+    /// that changes its configuration is sent, whatever the account may do.
+    pub read_only: bool,
+}
+
+/// How the read-only switch is written: `1`, `true`, `yes`, `on` (any case).
+pub fn read_only_value(value: Option<&str>) -> bool {
+    matches!(
+        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
+}
+
+/// The refusal every change gets on a read-only connection.
+pub fn read_only_refusal() -> ServiceError {
+    ServiceError::ForbiddenUpstream {
+        source: "axgate".into(),
+        message: "AXGATE is connected read-only (NABIMAN_MEC_AXGATE_READ_ONLY); no change was sent"
+            .into(),
+    }
 }
 
 impl AxgateRealConfig {
@@ -39,6 +59,9 @@ impl AxgateRealConfig {
             host_key_sha256: std::env::var("NABIMAN_MEC_AXGATE_HOST_KEY_SHA256")
                 .unwrap_or_default(),
             legacy_until: std::env::var("NABIMAN_MEC_AXGATE_LEGACY_UNTIL").ok(),
+            read_only: read_only_value(
+                std::env::var("NABIMAN_MEC_AXGATE_READ_ONLY").ok().as_deref(),
+            ),
         })
     }
 }
@@ -100,6 +123,14 @@ impl AxgateReal {
     pub(super) fn config(&self) -> &AxgateRealConfig {
         &self.config
     }
+
+    /// Before any change: refused here, before an SSH session is opened.
+    fn writable(&self) -> ServiceResult<()> {
+        if self.config.read_only {
+            return Err(read_only_refusal());
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -126,18 +157,21 @@ impl AxgateService for AxgateReal {
     }
 
     async fn add_nat_rule(&self, req: &CreateNatRuleRequest) -> ServiceResult<NatRule> {
+        self.writable()?;
         let rule = super::ops::add_nat_rule(self, req).await?;
         self.invalidate_cache();
         Ok(rule)
     }
 
     async fn delete_nat_rule(&self, id: &str) -> ServiceResult<()> {
+        self.writable()?;
         super::ops::delete_nat_rule(self, id).await?;
         self.invalidate_cache();
         Ok(())
     }
 
     async fn toggle_nat_rule(&self, id: &str, enabled: bool) -> ServiceResult<()> {
+        self.writable()?;
         super::ops::toggle_nat_rule(self, id, enabled).await?;
         self.invalidate_cache();
         Ok(())
@@ -159,6 +193,10 @@ impl AxgateService for AxgateReal {
             public_ips_count: super::parser::parse_public_ips(&cleaned).len(),
             synced_at: Utc::now(),
         })
+    }
+
+    fn read_only(&self) -> bool {
+        self.config.read_only
     }
 
     async fn health_check(&self) -> ServiceResult<AxgateHealth> {
@@ -203,26 +241,5 @@ pub(super) fn upstream<E: std::fmt::Display>(e: E) -> ServiceError {
 }
 
 #[cfg(test)]
-mod trust_cache_tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn expired_legacy_exception_cannot_serve_cached_configuration() {
-        let key = russh::keys::PrivateKey::random(&mut rand10::rng(), russh::keys::Algorithm::Ed25519).unwrap();
-        let service = AxgateReal::new(AxgateRealConfig {
-            host: "127.0.0.1".into(),
-            port: 1,
-            username: "test".into(),
-            password: "test".into(),
-            timeout_secs: 1,
-            host_key_sha256: key.public_key().fingerprint(russh::keys::HashAlg::Sha256).to_string(),
-            legacy_until: Some((Utc::now() - chrono::Duration::seconds(1)).to_rfc3339()),
-        });
-        *service.cache.lock().unwrap() = AxgateCache {
-            running_config: Some("previous configuration".into()),
-            cached_at: Some(std::time::Instant::now()),
-        };
-        let err = service.fetch_config().await.unwrap_err();
-        assert!(err.to_string().contains("expired"));
-    }
-}
+#[path = "client_tests.rs"]
+mod trust_cache_tests;

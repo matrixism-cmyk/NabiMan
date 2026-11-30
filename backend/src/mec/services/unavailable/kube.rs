@@ -164,4 +164,8 @@ impl KubeService for UnavailableService {
     async fn health_check(&self) -> ServiceResult<KubeHealth> {
         self.reject()
     }
+
+    async fn can_write(&self) -> ServiceResult<bool> {
+        self.reject()
+    }
 }

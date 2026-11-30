@@ -135,8 +135,18 @@ export interface DashboardSummary {
   tenants: { active: number; total: number };
   nodes: { ready: number; total: number };
   gpu: { total_slots: number; allocated_slots: number; available_slots: number };
-  network: { lb_services: number; public_ips_assigned: number };
-  firewall: { nat_rules: number; security_policies: number };
+  /** `public_ips_assigned` comes from AXGATE: `null` when it is not connected. */
+  network: { lb_services: number; public_ips_assigned: number | null };
+  /** Both from AXGATE: `null` when it is not connected. */
+  firewall: { nat_rules: number | null; security_policies: number | null };
+  unavailable?: UnavailablePart[];
+}
+
+/** A part of an answer left empty because its system is not connected. */
+export interface UnavailablePart {
+  system: string;
+  reason: 'not_configured' | 'unreachable' | 'forbidden';
+  message: string;
 }
 
 export interface AuditLog {
@@ -231,4 +241,6 @@ export interface LiveSnapshot {
   tenants: TenantUsage[];
   events: ClusterEvent[];
   vpn_sessions?: VpnSession[];
+  /** `axgate` (VPN sessions), `metrics-server` (CPU/memory use). */
+  unavailable?: UnavailablePart[];
 }

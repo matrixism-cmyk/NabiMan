@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useT } from '../../i18n';
 import { useMecApi } from '../../hooks/mec/useMecApi';
 import { ThemeSelector } from '../../shared/theme';
+import { MecNotice, ReadOnlyBadge } from './common';
 
 interface KubeSettings {
   kubeconfig_path?: string | null;
@@ -84,7 +85,7 @@ function Row({
 
 export default function MecSettingsPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecApi<Snapshot>(
+  const { data, loading, failure, refetch } = useMecApi<Snapshot>(
     '/api/mec/v1/settings/snapshot',
     60_000,
   );
@@ -100,13 +101,13 @@ export default function MecSettingsPanel() {
   return (
     <div className="panel">
       <div className="panel-header">
-        <h2>{t('mec.settings.title')}</h2>
+        <h2>{t('mec.settings.title')}<ReadOnlyBadge /></h2>
         <button className="btn btn-secondary" onClick={refetch}>
           {t('mec.action.refresh')}
         </button>
       </div>
 
-      {error && <div className="panel-error">{error}</div>}
+      <MecNotice issue={failure} whole onRetry={refetch} />
       {loading && !data && <div className="panel-loading">{t('mec.state.loading')}</div>}
 
       {data && (

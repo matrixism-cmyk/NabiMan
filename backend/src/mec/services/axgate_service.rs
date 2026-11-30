@@ -16,6 +16,11 @@ pub trait AxgateService: Send + Sync {
     async fn list_security_policies(&self) -> ServiceResult<Vec<SecurityPolicy>>;
     async fn sync_running_config(&self) -> ServiceResult<SyncResult>;
     async fn health_check(&self) -> ServiceResult<AxgateHealth>;
+    /// True when this connection is set to only look (`NABIMAN_MEC_AXGATE_READ_ONLY`):
+    /// every change is refused. Known without asking the firewall.
+    fn read_only(&self) -> bool {
+        false
+    }
     /// Active SSL-VPN user sessions. Returns an empty list when the source is
     /// not connected/enabled — never fabricates. The real probe is opt-in
     /// (`NABIMAN_MEC_AXGATE_VPN`) to avoid AXGATE's 600s CLI lockout.

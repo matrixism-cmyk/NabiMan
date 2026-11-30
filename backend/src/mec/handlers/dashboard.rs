@@ -1,17 +1,11 @@
 use super::util::{from_service_error, ok_response};
-use crate::mec::services::ServiceBundle;
+use crate::mec::services::{ServiceBundle, UnavailablePart};
 use crate::mec::MecState;
 use crate::models::mec::{ClusterHealth, ClusterUsage, LiveSnapshot, NodeMetrics, NodeStatus};
 use actix_web::{web, HttpResponse};
-use serde::Serialize;
 use std::collections::HashMap;
 
-pub async fn summary(state: web::Data<MecState>) -> HttpResponse {
-    match build_summary(&state).await {
-        Ok(s) => ok_response(s),
-        Err(e) => from_service_error(e),
-    }
-}
+pub use super::dashboard_summary::summary;
 
 pub async fn activity(state: web::Data<MecState>) -> HttpResponse {
     match state.audit_store.count_recent(10) {
@@ -33,9 +27,21 @@ pub async fn build_live(
     // Node inventory (authoritative status + GPU slots) merged with metrics-server
     // usage, so NotReady/DOWN nodes — which metrics-server omits — still appear.
     let inventory = services.kube.list_nodes().await?;
-    let metrics = services.kube.node_metrics().await?;
+    // What is missing from this snapshot because its source is not connected.
+    let mut unavailable = Vec::new();
+    // Usage comes from metrics-server, an add-on: without it the wall still
+    // shows the nodes, pods and events the cluster itself answers for.
+    let metrics = or_missing(
+        services.kube.node_metrics().await,
+        METRICS,
+        &mut unavailable,
+    );
     let pods = services.kube.pod_phase_summary().await?;
-    let mut tenants = services.kube.tenant_usage().await?;
+    let mut tenants = or_missing(
+        services.kube.tenant_usage().await,
+        METRICS,
+        &mut unavailable,
+    );
     tenants.truncate(12);
     let events = services.kube.list_events(25).await?;
 
@@ -119,11 +125,11 @@ pub async fn build_live(
 
     // VPN sessions are best-effort: an AXGATE outage must not sink the whole
     // wall, so a failure degrades to an empty list (honest placeholder).
-    let vpn_sessions = services
-        .axgate
-        .list_vpn_sessions()
-        .await
-        .unwrap_or_default();
+    let vpn_sessions = or_missing(
+        services.axgate.list_vpn_sessions().await,
+        "axgate",
+        &mut unavailable,
+    );
 
     Ok(LiveSnapshot {
         cluster,
@@ -133,107 +139,41 @@ pub async fn build_live(
         tenants,
         events,
         vpn_sessions,
+        unavailable,
     })
 }
 
-#[derive(Serialize)]
-pub struct DashboardSummary {
-    pub tenants: TenantStats,
-    pub nodes: NodeStats,
-    pub gpu: GpuStats,
-    pub network: NetworkStats,
-    pub firewall: FirewallStats,
+/// The name the snapshot gives metrics-server in its `unavailable` list.
+pub const METRICS: &str = "metrics-server";
+
+/// A part that may be missing: its value, or — when its source is away — the
+/// empty value and one line in `missing` saying which system and why (once per
+/// system). Kubernetes itself not answering is not a missing part: the callers
+/// ask it for the node list first and fail on that.
+pub fn or_missing<T: Default>(
+    result: crate::mec::services::ServiceResult<T>,
+    system: &str,
+    missing: &mut Vec<UnavailablePart>,
+) -> T {
+    match result {
+        Ok(v) => v,
+        Err(e) => {
+            if !missing.iter().any(|m| m.system == system) {
+                // Named by the caller: metrics-server answers through the
+                // Kubernetes API, and its absence is not Kubernetes' own.
+                missing.push(UnavailablePart {
+                    system: system.to_string(),
+                    reason: e
+                        .outage_of(system)
+                        .map_or_else(|| "unreachable".into(), |p| p.reason),
+                    message: e.to_string(),
+                });
+            }
+            T::default()
+        }
+    }
 }
 
-#[derive(Serialize)]
-pub struct TenantStats {
-    pub active: u32,
-    pub total: u32,
-}
-
-#[derive(Serialize)]
-pub struct NodeStats {
-    pub ready: u32,
-    pub total: u32,
-}
-
-#[derive(Serialize)]
-pub struct GpuStats {
-    pub total_slots: u32,
-    pub allocated_slots: u32,
-    pub available_slots: u32,
-}
-
-#[derive(Serialize)]
-pub struct NetworkStats {
-    pub lb_services: u32,
-    pub public_ips_assigned: u32,
-}
-
-#[derive(Serialize)]
-pub struct FirewallStats {
-    pub nat_rules: u32,
-    pub security_policies: u32,
-}
-
-async fn build_summary(state: &MecState) -> crate::mec::services::ServiceResult<DashboardSummary> {
-    let nodes = state.services.kube.list_nodes().await?;
-    let total_nodes = nodes.len() as u32;
-    let ready = nodes
-        .iter()
-        .filter(|n| matches!(n.status, crate::models::mec::NodeStatus::Ready))
-        .count() as u32;
-
-    let gpu_slots: u32 = nodes
-        .iter()
-        .filter_map(|n| n.gpu_info.as_ref().map(|g| g.total_slots))
-        .sum();
-    let allocated_slots: u32 = nodes
-        .iter()
-        .filter(|n| n.current_tenant.is_some())
-        .filter_map(|n| n.gpu_info.as_ref().map(|g| g.total_slots))
-        .sum();
-
-    let lb = state.services.kube.list_lb_services(None).await?;
-    let pub_ips = state.services.axgate.list_public_ips().await?;
-    let nat = state.services.axgate.list_nat_rules().await?;
-    let pols = state.services.axgate.list_security_policies().await?;
-    let tenants = state.tenants.list().unwrap_or_default();
-    let active = tenants
-        .iter()
-        .filter(|t| matches!(t.status, crate::models::mec::TenantStatus::Active))
-        .count() as u32;
-
-    Ok(DashboardSummary {
-        tenants: TenantStats {
-            active,
-            total: tenants.len() as u32,
-        },
-        nodes: NodeStats {
-            ready,
-            total: total_nodes,
-        },
-        gpu: GpuStats {
-            total_slots: gpu_slots,
-            allocated_slots,
-            available_slots: gpu_slots.saturating_sub(allocated_slots),
-        },
-        network: NetworkStats {
-            lb_services: lb.len() as u32,
-            public_ips_assigned: pub_ips
-                .iter()
-                .filter(|p| {
-                    matches!(
-                        p.status,
-                        crate::models::mec::PublicIpStatus::Assigned
-                            | crate::models::mec::PublicIpStatus::SystemReserved
-                    )
-                })
-                .count() as u32,
-        },
-        firewall: FirewallStats {
-            nat_rules: nat.len() as u32,
-            security_policies: pols.len() as u32,
-        },
-    })
-}
+#[cfg(test)]
+#[path = "dashboard_tests.rs"]
+mod tests;

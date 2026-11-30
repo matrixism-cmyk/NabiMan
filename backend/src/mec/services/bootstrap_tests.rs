@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 fn unavailable<T: std::fmt::Debug>(result: super::super::ServiceResult<T>) {
     let err = result.unwrap_err();
-    assert!(matches!(err, ServiceError::Unavailable(_)));
+    assert!(matches!(err, ServiceError::NotConfigured { .. }));
     assert_eq!(err.http_status(), 503);
 }
 

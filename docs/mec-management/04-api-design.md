@@ -62,6 +62,43 @@
 | 422 | Unprocessable Entity (의미적 오류) |
 | 500 | Internal Server Error |
 | 502 | Bad Gateway (외부 시스템 연동 실패) |
+| 503 | Service Unavailable (외부 시스템이 연결되지 않음) |
+
+### 외부 시스템이 연결되지 않았을 때
+
+Rancher·AXGATE·Harbor는 없어도 되는 연동입니다. Kubernetes만 연결된 설치에서도 화면은 볼 수 있는 것을 보여 줍니다.
+
+- **여러 곳에서 모으는 응답**(`dashboard/summary`, `dashboard/live`와 그 스트림)은 200으로 답하고,
+  빠진 부분은 `null`(또는 빈 목록)로 두며 `unavailable` 목록에 이유를 적습니다.
+  `system`은 `axgate` · `metrics-server`, `reason`은 `not_configured` · `unreachable` · `forbidden`입니다.
+  Kubernetes가 답하지 않으면 전체가 오류입니다.
+  ```json
+  {
+    "network": { "lb_services": 4, "public_ips_assigned": null },
+    "firewall": { "nat_rules": null, "security_policies": null },
+    "unavailable": [
+      { "system": "axgate", "reason": "not_configured",
+        "message": "unavailable: axgate: configure SSH connection credentials" }
+    ]
+  }
+  ```
+- **한 시스템만 다루는 엔드포인트**(`users` → Rancher, `firewall/*` → AXGATE, `storage/harbor/*` → Harbor)는
+  그대로 503 `UNAVAILABLE`(설정 안 됨·연결 실패) 또는 502 `UPSTREAM_ERROR`(오류 응답)로 답하고,
+  `error.details`에 `system`과 `reason`을 담습니다.
+  ```json
+  { "error": { "code": "UNAVAILABLE",
+               "message": "unavailable: rancher: configure URL and token",
+               "details": { "kind": "UNAVAILABLE", "system": "rancher", "reason": "not_configured" } } }
+  ```
+- **읽기 전용 클러스터 연결**: Kubernetes가 요청을 403으로 거절하면 403 `FORBIDDEN_UPSTREAM`
+  (`details.system = "kubernetes"`, `details.reason = "forbidden"`)으로 답합니다.
+  `health/summary`의 `kubernetes.can_write`는 이 연결로 변경할 수 있는지(`true`/`false`, 알 수 없으면 `null`)를
+  알려 줍니다. `SelfSubjectAccessReview`(네임스페이스 생성 가능 여부)로 묻고 3분 동안 기억하며, 실제 쓰기를 시도하지 않습니다.
+  `health/summary`의 각 항목에는 연결되지 않은 이유 `reason`도 들어갑니다.
+  AXGATE를 읽기 전용으로 연결했으면(`mec_axgate_read_only`) `axgate.read_only`와 `axgate_read_only`가 `true`이고,
+  방화벽 변경 요청은 403 `FORBIDDEN_UPSTREAM`(`details.system = "axgate"`)으로 거절됩니다.
+  `health/summary?scope=kubernetes`는 Kubernetes만 확인하고 나머지 세 항목은 `null`로 둡니다
+  (MEC 화면이 읽기 전용 여부를 물을 때 방화벽에 SSH로 접속하지 않도록).
 
 ## 3. 엔드포인트 목록
 

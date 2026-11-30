@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { mecPost, mecDelete } from '../../hooks/mec/useMecApi';
 
@@ -35,7 +36,7 @@ export default function TenantStarterKitTab({ tenantId, onChanged }: Props) {
         onChanged();
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -62,7 +63,7 @@ export default function TenantStarterKitTab({ tenantId, onChanged }: Props) {
       setResult(null);
       onChanged();
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }

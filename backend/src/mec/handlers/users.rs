@@ -1,6 +1,7 @@
 use super::audit_helper::begin_audit;
 use super::util::{
-    created, current_user, from_service_error, list_response, no_content, ok_response,
+    created, current_user, from_service_error, from_system_error, list_response, no_content,
+    ok_response,
 };
 use crate::mec::MecState;
 use actix_web::{web, HttpRequest, HttpResponse};
@@ -9,14 +10,14 @@ use serde::Deserialize;
 pub async fn list(state: web::Data<MecState>) -> HttpResponse {
     match state.services.rancher.list_users().await {
         Ok(v) => list_response(v),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("rancher", e),
     }
 }
 
 pub async fn get(path: web::Path<String>, state: web::Data<MecState>) -> HttpResponse {
     match state.services.rancher.get_user(&path).await {
         Ok(u) => ok_response(u),
-        Err(e) => from_service_error(e),
+        Err(e) => from_system_error("rancher", e),
     }
 }
 
@@ -56,7 +57,7 @@ pub async fn create(
         Err(e) => {
             let e = super::super::credentials::safe_error(e);
             audit.failure(e.to_string());
-            from_service_error(e)
+            from_system_error("rancher", e)
         }
     }
 }
@@ -83,7 +84,7 @@ pub async fn delete(
         Err(e) => {
             let e = super::super::credentials::safe_error(e);
             audit.failure(e.to_string());
-            from_service_error(e)
+            from_system_error("rancher", e)
         }
     }
 }
@@ -124,7 +125,7 @@ pub async fn reset_password(
         Err(e) => {
             let e = super::super::credentials::safe_error(e);
             audit.failure(e.to_string());
-            from_service_error(e)
+            from_system_error("rancher", e)
         }
     }
 }

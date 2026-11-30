@@ -5,7 +5,7 @@ import { MecNode } from '../../types/mec';
 import MecNodeDetail from './MecNodeDetail';
 import {
   BarChart,
-  ErrorBanner,
+  MecNotice,
   PanelLayout,
   Section,
   SortableTable,
@@ -41,7 +41,7 @@ function parseMemoryGi(s: string): number {
 
 export default function MecNodesPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<MecNode>(
+  const { data, loading, failure, refetch } = useMecList<MecNode>(
     '/api/mec/v1/nodes',
     30_000,
   );
@@ -77,7 +77,7 @@ export default function MecNodesPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
 
       {nodes.length > 0 && totalGpu > 0 && (
         <Section title={t('mec.node.gpuSlotSection')}>

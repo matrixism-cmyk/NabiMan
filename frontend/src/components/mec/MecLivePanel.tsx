@@ -7,7 +7,7 @@ import { ClusterEvent, LiveSnapshot } from '../../types/mec';
 import {
   BarChart,
   DonutChart,
-  ErrorBanner,
+  MecNotice,
   LiveIndicator,
   MetricCard,
   MetricGrid,
@@ -31,7 +31,7 @@ export default function MecLivePanel() {
   const stream = useDashboardStream<LiveSnapshot>('/api/mec/v1/dashboard/live/stream');
   const poll = useMecApi<LiveSnapshot>(stream.degraded ? '/api/mec/v1/dashboard/live' : '', REFRESH_INTERVAL);
   const s = stream.data ?? poll.data;
-  const err = stream.degraded ? (poll.error || stream.error) : null;
+  const err = stream.degraded ? (poll.failure || (stream.error ? { message: stream.error } : null)) : null;
 
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   useEffect(() => { if (s) setLastUpdated(Date.now()); }, [s]);
@@ -69,7 +69,10 @@ export default function MecLivePanel() {
         </>
       }
     >
-      <ErrorBanner error={err || undefined} />
+      <MecNotice issue={err} whole onRetry={poll.refetch} />
+      {s?.unavailable?.filter((u) => u.system === 'metrics-server').map((u) => (
+        <MecNotice key={u.system} issue={u} meaning={t('mec.notice.metrics')} />
+      ))}
       {!s && !err && <div style={{ color: 'var(--text-secondary)' }}>{t('mec.state.loading')}</div>}
 
       {s && (

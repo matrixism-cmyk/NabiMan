@@ -6,8 +6,8 @@ import { AuditLog, DashboardSummary } from '../../types/mec';
 import {
   BarChart,
   DonutChart,
-  ErrorBanner,
   LiveIndicator,
+  MecNotice,
   MetricCard,
   MetricGrid,
   PanelLayout,
@@ -61,7 +61,8 @@ export default function MecDashboardPanel({ onNavigate }: Props) {
             nodes: s.nodes.ready,
             gpu: s.gpu.allocated_slots,
             lb: s.network.lb_services,
-            nat: s.firewall.nat_rules,
+            // No sample while AXGATE is away: a gap, not a zero.
+            ...(s.firewall.nat_rules === null ? {} : { nat: s.firewall.nat_rules }),
           }
         : null,
     [s],
@@ -101,7 +102,15 @@ export default function MecDashboardPanel({ onNavigate }: Props) {
         </>
       }
     >
-      <ErrorBanner error={summaryQuery.error || undefined} />
+      <MecNotice issue={summaryQuery.failure} whole onRetry={refresh} />
+      {s?.unavailable?.map((u) => (
+        <MecNotice
+          key={u.system}
+          issue={u}
+          meaning={u.system === 'axgate' ? t('mec.notice.dashboardAxgate') : undefined}
+          onRetry={refresh}
+        />
+      ))}
 
       {!s && summaryQuery.loading && (
         <div style={{ color: 'var(--text-secondary)' }}>{t('mec.state.loading')}</div>
@@ -143,7 +152,9 @@ export default function MecDashboardPanel({ onNavigate }: Props) {
             <MetricCard
               label={t('mec.dash.lbServices')}
               value={s.network.lb_services}
-              helper={t('mec.dash.lbServicesHelper', { count: s.network.public_ips_assigned })}
+              helper={s.network.public_ips_assigned === null
+                ? t('mec.dash.publicIpOff')
+                : t('mec.dash.lbServicesHelper', { count: s.network.public_ips_assigned })}
               tone="info"
               trend={trendOf(history.lb)}
               sparkline={history.lb}
@@ -151,9 +162,11 @@ export default function MecDashboardPanel({ onNavigate }: Props) {
             />
             <MetricCard
               label={t('mec.dash.natRules')}
-              value={s.firewall.nat_rules}
-              helper={t('mec.dash.natRulesHelper', { count: s.firewall.security_policies })}
-              tone="info"
+              value={s.firewall.nat_rules ?? t('mec.notice.cardOff')}
+              helper={s.firewall.nat_rules === null
+                ? t('mec.notice.cardOffHelper', { system: 'AXGATE' })
+                : t('mec.dash.natRulesHelper', { count: s.firewall.security_policies ?? 0 })}
+              tone={s.firewall.nat_rules === null ? 'neutral' : 'info'}
               trend={trendOf(history.nat)}
               sparkline={history.nat}
               onClick={() => go('mecFirewall')}
@@ -220,11 +233,7 @@ export default function MecDashboardPanel({ onNavigate }: Props) {
           </div>
 
           <Section title={t('mec.dash.recentActivity')} marginTop="24px">
-            {activityQuery.error && (
-              <div style={{ color: 'var(--danger)', fontSize: '13px' }}>
-                {activityQuery.error}
-              </div>
-            )}
+            <MecNotice issue={activityQuery.failure} onRetry={activityQuery.refetch} />
             <SortableTable<AuditLog>
               data={activity}
               defaultSortKey="timestamp"

@@ -11,6 +11,7 @@ pub mod services;
 pub mod starter_kit;
 pub mod state;
 pub mod tenant_orchestrator;
+pub mod write_access;
 
 pub use routes::config;
 pub use state::MecState;

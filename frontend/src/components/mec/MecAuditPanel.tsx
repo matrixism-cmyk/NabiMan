@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { useT } from '../../i18n';
 import { useMecList } from '../../hooks/mec/useMecApi';
 import { AuditLog } from '../../types/mec';
-import { ErrorBanner, PanelLayout, SortableTable, StatusBadge, Toolbar } from './common';
+import { MecNotice, PanelLayout, SortableTable, StatusBadge, Toolbar } from './common';
 import { formatDateTime } from '../../shared/i18n/format';
 
 export default function MecAuditPanel() {
   const { t } = useT();
   const [filter, setFilter] = useState('');
-  const { data, loading, error, refetch } = useMecList<AuditLog>(
+  const { data, loading, failure, refetch } = useMecList<AuditLog>(
     '/api/mec/v1/audit/logs?limit=200',
     60_000,
   );
@@ -27,7 +27,7 @@ export default function MecAuditPanel() {
         </button>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
 
       <Toolbar>
         <input

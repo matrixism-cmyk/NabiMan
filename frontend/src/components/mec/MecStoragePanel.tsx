@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useT } from '../../i18n';
 import { useMecList, mecPost } from '../../hooks/mec/useMecApi';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import {
   BarChart,
   ErrorBanner,
+  MecNotice,
   MetricCard,
   MetricGrid,
   PanelLayout,
@@ -11,6 +13,7 @@ import {
   SortableTable,
   StatusBadge,
   Toolbar,
+  useSystemOff,
 } from './common';
 import { formatDate } from '../../shared/i18n/format';
 
@@ -82,7 +85,7 @@ export default function MecStoragePanel() {
         await harbor.refetch();
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(mecErrorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -91,6 +94,8 @@ export default function MecStoragePanel() {
   const poolData = pools.data || [];
   const pvcData = pvcs.data || [];
   const harborData = harbor.data || [];
+  // Without Harbor there is nowhere to create a project.
+  const harborOff = useSystemOff(harbor.failure);
 
   const totalIps = poolData.reduce((s, p) => s + p.total_ips, 0);
   const usedIps = poolData.reduce((s, p) => s + p.used_ips, 0);
@@ -99,7 +104,7 @@ export default function MecStoragePanel() {
   return (
     <PanelLayout
       title={t('mec.storage.title')}
-      subtitle={t('mec.storage.subtitle', {
+      subtitle={t(harbor.failure ? 'mec.storage.subtitleNoHarbor' : 'mec.storage.subtitle', {
         used: usedIps,
         total: totalIps,
         pvcs: pvcData.length,
@@ -130,17 +135,13 @@ export default function MecStoragePanel() {
         />
         <MetricCard
           label={t('mec.storage.harborProjects')}
-          value={harborData.length}
-          tone="info"
+          value={harbor.failure ? t('mec.notice.cardOff') : harborData.length}
+          tone={harbor.failure ? 'neutral' : 'info'}
         />
       </MetricGrid>
 
       <Section title={t('mec.storage.metallbPool')} marginTop="24px">
-        {pools.error && (
-          <div style={{ color: 'var(--danger)', fontSize: '13px' }}>
-            {pools.error}
-          </div>
-        )}
+        <MecNotice issue={pools.failure} onRetry={pools.refetch} />
         {poolData.length > 0 ? (
           <BarChart
             data={poolData.map((p) => ({
@@ -163,6 +164,7 @@ export default function MecStoragePanel() {
       </Section>
 
       <Section title={t('mec.storage.pvcSection')} marginTop="24px">
+        <MecNotice issue={pvcs.failure} onRetry={pvcs.refetch} />
         <Toolbar>
           <input
             placeholder={t('mec.storage.pvcFilterPlaceholder')}
@@ -237,6 +239,11 @@ export default function MecStoragePanel() {
       </Section>
 
       <Section title={t('mec.storage.harborSection')} marginTop="24px">
+        <MecNotice
+          issue={harbor.failure}
+          meaning={harbor.failure?.reason === 'not_configured' ? t('mec.notice.storageHarbor') : undefined}
+          onRetry={harbor.refetch}
+        />
         <form
           onSubmit={createProject}
           style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}
@@ -245,12 +252,14 @@ export default function MecStoragePanel() {
             value={newProject}
             onChange={(e) => setNewProject(e.target.value)}
             placeholder={t('mec.storage.newProjectPlaceholder')}
+            disabled={!!harborOff}
             style={{ flex: 1, padding: '6px 10px' }}
           />
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={busy || !newProject}
+            disabled={busy || !newProject || !!harborOff}
+            title={harborOff}
           >
             {busy ? t('mec.storage.creating') : t('mec.storage.addProject')}
           </button>
@@ -259,7 +268,7 @@ export default function MecStoragePanel() {
           data={harborData}
           defaultSortKey="id"
           rowKey={(p) => p.id}
-          emptyMessage={t('mec.storage.noHarbor')}
+          emptyMessage={harbor.failure ? t('mec.notice.cardOff') : t('mec.storage.noHarbor')}
           columns={[
             {
               key: 'id',

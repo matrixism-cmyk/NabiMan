@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useMecWrite } from '../../hooks/mec/useMecAccess';
+import { mecErrorText } from '../../hooks/mec/mecError';
 import { useT } from '../../i18n';
 import { fetchWithRefresh } from '../../shared/api/useApi';
 import { useMecList, mecGet, mecDelete } from '../../hooks/mec/useMecApi';
@@ -7,6 +9,7 @@ import TenantWizard from './wizard/TenantWizard';
 import TenantDetail from './TenantDetail';
 import {
   ErrorBanner,
+  MecNotice,
   PanelLayout,
   SortableTable,
   StatusBadge,
@@ -35,7 +38,8 @@ function tenantStatusLabel(t: Tenant): string {
 
 export default function TenantsPanel() {
   const { t } = useT();
-  const { data, loading, error, refetch } = useMecList<Tenant>(
+  const write = useMecWrite();
+  const { data, loading, failure, refetch } = useMecList<Tenant>(
     '/api/mec/v1/tenants',
     30_000,
   );
@@ -108,7 +112,7 @@ export default function TenantsPanel() {
       await mecDelete(`/api/mec/v1/tenants/${encodeURIComponent(id)}`, id);
       await refetch();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError(mecErrorText(e, t));
     } finally {
       setBusyId(null);
     }
@@ -131,7 +135,7 @@ export default function TenantsPanel() {
         a.click();
         URL.revokeObjectURL(a.href);
       })
-      .catch((e) => setActionError(String(e)));
+      .catch((e) => setActionError(mecErrorText(e, t)));
   };
 
   const tenants = data || [];
@@ -148,6 +152,8 @@ export default function TenantsPanel() {
           </button>
           <button
             className="btn btn-primary"
+            disabled={write.blocked}
+            title={write.why}
             onClick={() => setShowNew((v) => !v)}
           >
             {showNew ? t('mec.tenant.cancel') : t('mec.tenant.new')}
@@ -155,7 +161,7 @@ export default function TenantsPanel() {
         </>
       }
     >
-      <ErrorBanner error={error || undefined} />
+      <MecNotice issue={failure} whole onRetry={refetch} />
       <ErrorBanner error={actionError || undefined} />
 
       {showNew && (
@@ -306,7 +312,8 @@ export default function TenantsPanel() {
                 </button>
                 <button
                   className="btn btn-danger btn-small"
-                  disabled={busyId === row.id}
+                  disabled={busyId === row.id || write.blocked}
+                  title={write.why}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDelete(row.id);
