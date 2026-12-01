@@ -140,7 +140,7 @@
 
 .rw-view { position: absolute; inset: 0; }
 .rw-view-scroll { overflow-y: auto; padding: 14px; }
-.rw-view-terminal { padding: 4px; background: #0f1923; }
+.rw-view-terminal { padding: 4px; background: var(--term-bg, #0f1923); }
 /* Hidden panes stay mounted (and connected) but out of the way. */
 .rw-view-hidden { visibility: hidden; z-index: -1; pointer-events: none; }
 

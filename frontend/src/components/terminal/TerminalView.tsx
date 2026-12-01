@@ -3,6 +3,7 @@ import { Terminal } from 'xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { apiRequest } from '../../shared/api/useApi';
 import { attachClipboard, attachTerminalIo, createTerminal, sendPaste } from './terminalChrome';
+import { followTheme } from './terminalColours';
 import { attachRenderer, readRendererChoice } from './renderers';
 import { applyTerminalFont } from './terminalFonts';
 import TerminalStatusPill from './TerminalStatusPill';
@@ -268,6 +269,7 @@ const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(function 
     const { term, fit: fitAddon } = createTerminal(
       size ? { ...settingsRef.current, font_size: size } : settingsRef.current,
     );
+    const unfollowTheme = followTheme(term);
     appliedFontRef.current = settingsRef.current.font_size;
     termRef.current = term;
     fitRef.current = fitAddon;
@@ -328,6 +330,7 @@ const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(function 
       }
       wsRef.current = null;
       renderer?.dispose();
+      unfollowTheme();
       term.dispose();
       termRef.current = null;
     };

@@ -97,7 +97,7 @@
 .term-window-body {
   flex: 1;
   min-height: 0;
-  background: #0f1923;
+  background: var(--term-bg, #0f1923);
 }
 
 .terminal-view {
@@ -369,18 +369,21 @@
 .terminal-history-controls {
   flex: 0 0 24px; display: flex; flex-direction: column;
   background: #152330; border-left: 1px solid #293c4d; overscroll-behavior: contain;
+  /* Tinted from the terminal's own colours, so it matches every theme. */
+  background: color-mix(in srgb, var(--term-fg, #e0e6ed) 6%, var(--term-bg, #0f1923));
+  border-left-color: color-mix(in srgb, var(--term-fg, #e0e6ed) 16%, var(--term-bg, #0f1923));
 }
 .terminal-history-track { flex: 1; min-height: 0; position: relative; touch-action: none; cursor: pointer; }
 .terminal-history-track:focus-visible { outline: 2px solid #7eb8ed; outline-offset: -2px; }
-.terminal-history-thumb { position: absolute; top: 0; left: 5px; right: 5px; border-radius: 7px; background: #65839d; cursor: grab; }
-.terminal-history-track:active .terminal-history-thumb { background: #a1c5e3; cursor: grabbing; }
+.terminal-history-thumb { position: absolute; top: 0; left: 5px; right: 5px; border-radius: 7px; background: #65839d; background: color-mix(in srgb, var(--term-fg, #e0e6ed) 40%, var(--term-bg, #0f1923)); cursor: grab; }
+.terminal-history-track:active .terminal-history-thumb { background: #a1c5e3; background: color-mix(in srgb, var(--term-fg, #e0e6ed) 65%, var(--term-bg, #0f1923)); cursor: grabbing; }
 .terminal-history-track[aria-disabled="true"] { cursor: default; }
 .terminal-history-track[aria-disabled="true"] .terminal-history-thumb { opacity: .25; cursor: default; }
 .terminal-history-controls button {
-  border: 0; background: transparent; color: #b9c8d7;
+  border: 0; background: transparent; color: #b9c8d7; color: color-mix(in srgb, var(--term-fg, #e0e6ed) 75%, var(--term-bg, #0f1923));
   min-height: 30px; padding: 0; cursor: pointer;
 }
-.terminal-history-controls button:hover { background: #2b4052; }
+.terminal-history-controls button:hover { background: #2b4052; background: color-mix(in srgb, var(--term-fg, #e0e6ed) 14%, var(--term-bg, #0f1923)); }
 .terminal-history-controls button:disabled { opacity: .4; cursor: default; }
 .terminal-view-with-history .terminal-view-status { right: 32px; }
 
@@ -401,7 +404,7 @@
 /* The font sample in terminal settings, drawn like a terminal. */
 .term-font-sample {
   margin: 6px 0 0; padding: 10px 12px; border-radius: 6px; line-height: 1.15;
-  background: #0f1923; color: #e0e6ed; border: 1px solid var(--border); overflow-x: auto; white-space: pre;
+  background: var(--term-bg, #0f1923); color: var(--term-fg, #e0e6ed); border: 1px solid var(--border); overflow-x: auto; white-space: pre;
 }
 
 /* ── VM console windows ──────────────────────────────────────────────── */

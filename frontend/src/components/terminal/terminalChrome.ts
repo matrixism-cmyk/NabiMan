@@ -11,22 +11,15 @@ import { blobsFromClipboardItems, pathsForClipboardFiles } from './pasteFile';
 import { HangulComposer, needsHangulComposer } from './hangul';
 import { alignImagesToCells } from './imageCells';
 import { hyperlinkHandler, linkTooltip, openTerminalLink } from './terminalLinks';
+import { currentPalette } from './terminalColours';
 
-const THEME = {
-  background: '#0f1923', foreground: '#e0e6ed', cursor: '#3b82f6', cursorAccent: '#0f1923',
-  selectionBackground: '#3b82f655', selectionForeground: '#ffffff', selectionInactiveBackground: '#3b82f633',
-  black: '#1a2634', red: '#e74c3c', green: '#2ecc71', yellow: '#f39c12', blue: '#3b82f6',
-  magenta: '#9b59b6', cyan: '#1abc9c', white: '#e0e6ed',
-  brightBlack: '#4a5a6a', brightRed: '#ff6b6b', brightGreen: '#6bff8d', brightYellow: '#ffd93d',
-  brightBlue: '#6bb3ff', brightMagenta: '#c471ed', brightCyan: '#45e6c6', brightWhite: '#ffffff',
-};
 
 /** A terminal and the addon that keeps it sized to its container. */
 export function createTerminal(settings: TerminalSettings): { term: Terminal; fit: FitAddon } {
   const term = new Terminal({
     cursorBlink: true, cursorStyle: 'block', fontSize: settings.font_size,
     fontFamily: fontOf(settings.font_family).family,
-    fontWeight: '400', fontWeightBold: '700', lineHeight: 1.15, theme: THEME,
+    fontWeight: '400', fontWeightBold: '700', lineHeight: 1.15, theme: currentPalette(),
     allowProposedApi: true, scrollback: settings.scrollback_lines,
     // A real PTY supplies CR/LF itself. Converting LF to CRLF corrupts
     // tmux's cursor-relative redraws (notably while scrolling copy-mode).

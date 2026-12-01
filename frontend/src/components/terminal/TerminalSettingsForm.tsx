@@ -3,6 +3,8 @@ import { useT } from '../../shared/i18n';
 import { DEFAULT_TERMINAL_SETTINGS, TerminalSettings, useTerminalSettings } from './settings';
 import FontPicker from './FontPicker';
 import RendererSettings from './RendererSettings';
+import TerminalColourSetting from './TerminalColourSetting';
+import { readTerminalColourMode, TerminalColourMode, writeTerminalColourMode } from './terminalColours';
 import { readRendererChoice, RendererChoice, writeRendererChoice } from './renderers';
 import { formatNumber } from '../../shared/i18n/format';
 
@@ -28,6 +30,7 @@ export default function TerminalSettingsForm({ onDone }: { onDone?: () => void }
   const [saving, setSaving] = useState(false);
   // 이 브라우저에만 저장되는 값 (서버 설정과 따로)
   const [renderer, setRenderer] = useState<RendererChoice>(readRendererChoice);
+  const [colours, setColours] = useState<TerminalColourMode>(readTerminalColourMode);
 
   const set = <K extends keyof TerminalSettings>(key: K, value: TerminalSettings[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -43,6 +46,7 @@ export default function TerminalSettingsForm({ onDone }: { onDone?: () => void }
     setSaving(false);
     if (error) { setMessage(error); return; }
     writeRendererChoice(renderer);
+    writeTerminalColourMode(colours);
     setMessage(t('terminal.settingsSaved'));
     onDone?.();
   };
@@ -135,13 +139,15 @@ export default function TerminalSettingsForm({ onDone }: { onDone?: () => void }
           />
         </div>
 
+        <TerminalColourSetting value={colours} onChange={setColours} />
+
         <RendererSettings value={renderer} onChange={setRenderer} fontFamily={draft.font_family} fontSize={draft.font_size} />
 
         <div className="btn-group">
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
             {saving ? t('common.working') : t('common.save')}
           </button>
-          <button className="btn btn-secondary" onClick={() => { setDraft(DEFAULT_TERMINAL_SETTINGS); setRenderer('auto'); }}>
+          <button className="btn btn-secondary" onClick={() => { setDraft(DEFAULT_TERMINAL_SETTINGS); setRenderer('auto'); setColours('theme'); }}>
             {t('terminal.resetDefaults')}
           </button>
           {onDone && <button className="btn btn-secondary" onClick={onDone}>{t('common.cancel')}</button>}
