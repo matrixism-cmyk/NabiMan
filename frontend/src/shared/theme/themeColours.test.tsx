@@ -12,6 +12,7 @@ import StatusBadge from '../../components/mec/common/StatusBadge';
  */
 const SRC = path.join(__dirname, '..', '..');
 const ALLOWED = new Set([
+  'components/terminal/terminalColours.ts', // terminal colour schemes, per theme
   'components/ChartsPanel.tsx', // chart series
   'components/DisksPanel.tsx', // chart series
   'components/mec/MecGpuPanel.tsx', // one hue per GPU model
