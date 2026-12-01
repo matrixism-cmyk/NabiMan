@@ -67,7 +67,7 @@ impl RemoteBinding {
             && self.host == other.host
             && self.port == other.port
             && self.user == other.user
-            && self.auth_method == other.auth_method
+            && same_or_tighter(&self.auth_method, &other.auth_method)
             && self.approval_version == other.approval_version
             && self.public_key == other.public_key
             && self.fingerprint == other.fingerprint
@@ -107,6 +107,15 @@ impl RemoteBinding {
             .flatten()
             .is_some_and(|server| self.matches(&server))
     }
+}
+
+/// Whether a session admitted under login method `was` may go on once the
+/// server is set to `now`. The same method, or a switch from password to key
+/// (a server that stopped taking passwords: the connection already open is to
+/// the same approved target, and only fewer credentials work from now on).
+/// Any other change still cuts the session off.
+fn same_or_tighter(was: &str, now: &str) -> bool {
+    was == now || (was == "password" && now == "key")
 }
 
 pub(crate) fn allowed(session: &super::session::TmuxSession) -> bool {
@@ -201,6 +210,20 @@ mod tests {
         let restored: RemoteBinding =
             serde_json::from_str(&serde_json::to_string(&binding).unwrap()).unwrap();
         assert!(restored.matches(&server));
+    }
+    #[test]
+    fn a_switch_from_password_to_key_keeps_open_sessions_but_not_the_reverse() {
+        let mut was_password = server();
+        was_password.auth_method = "password".into();
+        let binding = RemoteBinding::from_server(&was_password).unwrap();
+        let mut now_key = was_password.clone();
+        now_key.auth_method = "key".into();
+        assert!(binding.matches(&now_key), "root stopped taking passwords: the open session goes on");
+        let key_binding = RemoteBinding::from_server(&now_key).unwrap();
+        assert!(!key_binding.matches(&was_password), "key to password still cuts sessions off");
+        let mut cert = now_key.clone();
+        cert.auth_method = "cert".into();
+        assert!(!binding.matches(&cert));
     }
     #[test]
     fn legacy_approval_and_legacy_remote_session_are_denied() {
