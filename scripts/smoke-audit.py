@@ -46,7 +46,8 @@ with tempfile.TemporaryDirectory(prefix='nb-audit-') as tmp:
     assert call('/api/users',{'username':role,'password':password,'role':role},token)[1]['success'];member=login(role)
     for endpoint,body in [('/api/audit',None),('/api/audit/health',None),('/api/audit/verify',None),('/api/audit/forwarding',None),('/api/audit/export',{'segment':'audit.jsonl'}),('/api/audit/clear',{})]:assert call(endpoint,body,member)[0]==403
    for endpoint in ['/api/%61udit','/api/audit%2Fverify']:
-    assert call(endpoint,token=member)[0] in [403,404], 'Encoded audit path bypassed authorization'
+    # A non-canonical spelling of an API path is refused outright (auth_gate.rs).
+    assert call(endpoint,token=member)[0]==400, 'Encoded audit path bypassed authorization'
    verification=call('/api/audit/verify',token=token)[1]['data'];assert not verification['valid'] and len(verification['segments'])==2
    assert next(s for s in verification['segments'] if s['name']=='audit.jsonl')['malformed_lines']==1
    code,bundle,headers=call('/api/audit/export',{'segment':'audit.jsonl.1'},token);assert code==200 and headers.get('cache-control')=='no-store'

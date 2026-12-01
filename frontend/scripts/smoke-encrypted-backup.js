@@ -7,7 +7,7 @@ const fs=require('fs');const path=require('path');const {chromium}=require('play
   const viewer=(await (await api.post(f.base+'/api/auth/login',{data:{username:'ordinary',password:f.password}})).json()).data;
   for(const endpoint of ['create-encrypted','restore-encrypted'])if((await api.post(f.base+'/api/backup/'+endpoint,{headers:{Authorization:'Bearer '+viewer.token},data:{}})).status()!==403)throw Error('Non-admin encryption access');
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');},root.token);
+  await page.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');},root.token);
   await page.goto(f.base+'/#management/backup');await page.getByRole('heading',{name:'Encrypted backup · verified restore',exact:true}).waitFor();
   await page.getByLabel('Paths to encrypt (comma separated)',{exact:true}).fill(f.source);
   await page.getByLabel('New backup passphrase',{exact:true}).fill(password);await page.getByLabel('Confirm new backup passphrase',{exact:true}).fill(password);

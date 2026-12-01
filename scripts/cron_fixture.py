@@ -1,9 +1,9 @@
 """Real crontab round trips in the caller's private chroot, without a cron daemon."""
-import json,pathlib,subprocess
+import json,pathlib,subprocess,shutil
 
 def verify(root,call,token,base,repo,chromium):
  assert root.name.startswith('nb-os-account-root-') and root.parent==pathlib.Path('/tmp')
- command=['/usr/sbin/chroot',str(root),'/usr/bin/crontab','-u','root']
+ command=[shutil.which('chroot',path='/usr/sbin:/usr/bin:/sbin:/bin') or '/usr/sbin/chroot',str(root),'/usr/bin/crontab','-u','root']
  def install(text):subprocess.run(command+['-'],input=text,text=True,capture_output=True,check=True,timeout=5)
  def read():return subprocess.run(command+['-l'],text=True,capture_output=True,check=True,timeout=5).stdout
  seed='# retained context\nSHELL=/bin/sh\n@reboot /bin/true\nMAILTO=""\n*\t* * * * /bin/echo fixture\n# last comment\n'

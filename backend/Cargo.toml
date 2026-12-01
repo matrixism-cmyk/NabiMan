@@ -1,6 +1,6 @@
 [package]
 name = "nabiman-server"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 default-run = "nabiman-server"
 # Proprietary: never published (cargo-deny skips its own licence check).
@@ -10,7 +10,7 @@ publish = false
 # TLS/HTTP2 terminates at the deployment proxy; the backend uses HTTP/1 + WebSocket.
 actix-web = { version = "4", default-features = false, features = ["macros", "ws", "cookies", "compress-brotli", "compress-gzip", "compress-zstd", "unicode", "compat"] }
 actix-cors = "0.7"
-actix-files = "0.6"
+actix-files = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
@@ -42,13 +42,13 @@ crc32fast = "1"
 kube = { version = "0.95", features = ["runtime", "derive", "rustls-tls"], default-features = false }
 k8s-openapi = { version = "0.23", features = ["latest"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-rusqlite = { version = "0.31", features = ["bundled"] }
-russh = "=0.64.1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+russh = "=0.65.4"
 # SFTP over the system ssh client, so host-key pinning and stored passwords
 # work exactly as they do for the terminal.
 russh-sftp = "=3.0.1"
 # FTPS for the file panel, on the same TLS stack reqwest already brings in.
-rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "=0.26.4", default-features = false, features = ["ring", "tls12", "logging"] }
 rustls-native-certs = "=0.8.3"
 # Terminal dictation: a WebSocket client to the speech service. TLS comes from
@@ -85,4 +85,33 @@ opt-level = 3
 [profile.dev.package.salsa20]
 opt-level = 3
 [profile.dev.package.pbkdf2]
+opt-level = 3
+
+# A name with no account costs a bcrypt check too (password_check.rs), and the
+# sign-in limits are per minute: unoptimized, 300 attempts take five minutes
+# and the admission smoke never reaches the limit it tests.
+[profile.dev.package.bcrypt]
+opt-level = 3
+[profile.dev.package.blowfish]
+opt-level = 3
+
+# The recovery smoke packs the debug server itself (600 MB) through gzip and
+# age, inside the archive writer's five-minute limit.
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.tar]
+opt-level = 3
+[profile.dev.package.age]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
 opt-level = 3

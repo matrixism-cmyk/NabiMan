@@ -89,6 +89,14 @@ pub(super) fn tmux_conf_body(scrollback: u32) -> String {
     // -w makes tmux hand the text over as an OSC 52 sequence, which the
     // frontend turns into a clipboard write. set-clipboard alone does not do
     // it for tmux's own copy commands.
+    //
+    // The last block needs tmux 3.8: `new-pane` (a floating pane, Ctrl-drag)
+    // and the menus, which are 3.8's own (`move-pane -P` and the like). tmux
+    // 3.5a and 3.6 (3.2a does not) check the commands inside a binding when
+    // the file is read, and one unknown command or flag makes them drop the
+    // whole file and open every session on the error message. So that block sits in a `%if` on
+    // the server's version (3.8 or later, "3.8a" and "next-3.9" included);
+    // an older tmux keeps its own menus and gets everything above.
     let copy = r#"send -X copy-pipe-no-clear "tmux load-buffer -w -""#;
     format!(
         "set -g history-limit {scrollback}\n\
@@ -105,19 +113,22 @@ pub(super) fn tmux_conf_body(scrollback: u32) -> String {
          bind -T copy-mode-vi TripleClick1Pane send -X select-line \\; {copy}\n\
          bind -T root DoubleClick1Pane if -F '#{{mouse_any_flag}}' {{ send -M }} {{ select-pane ; copy-mode -H ; send -X select-word ; {copy} }}\n\
          bind -T root TripleClick1Pane if -F '#{{mouse_any_flag}}' {{ send -M }} {{ select-pane ; copy-mode -H ; send -X select-line ; {copy} }}\n\
-         bind -T root C-MouseDrag1Pane if -F '#{{mouse_any_flag}}' {{ send -M }} {{ new-pane -M }}\n\
          bind -T copy-mode    MouseDown1Pane send -X cancel\n\
          bind -T copy-mode-vi MouseDown1Pane send -X cancel\n\
          bind -T copy-mode    MouseDown3Pane send -X cancel\n\
          bind -T copy-mode-vi MouseDown3Pane send -X cancel\n\
-         {menus}",
+         %if \"#{{m/r:^(next-)?(3[.]([89]|[1-9][0-9])|[4-9]|[1-9][0-9]),#{{version}}}}\"\n\
+         bind -T root C-MouseDrag1Pane if -F '#{{mouse_any_flag}}' {{ send -M }} {{ new-pane -M }}\n\
+         {menus}\
+         %endif\n",
         scrollback = scrollback,
         copy = copy,
         menus = TMUX_MENUS,
     )
 }
 
-/// Right-click menus that stay open after a short click (tmux 3.8 defaults plus `-O`).
+/// Right-click menus that stay open after a short click (tmux 3.8 defaults plus `-O`);
+/// read only by tmux 3.8 or later (see `tmux_conf_body`).
 const TMUX_MENUS: &str = include_str!("tmux_menus.conf");
 
 /// Seed options for a tmux server this process may be about to start.

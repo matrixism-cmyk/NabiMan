@@ -39,7 +39,7 @@ jobs:
             echo "cargo build/test without --locked" >&2; exit 1
           fi
       - name: Release key and installer verifier agree
-        run: python3 scripts/check-release-key.py --allow-placeholder
+        run: python3 scripts/check-release-key.py
       # The tests sign fixtures with a throwaway key: they need `cryptography`
       # (verification itself is standard library and is tested without it too).
       - name: Signature, licence and update tests
@@ -50,6 +50,15 @@ jobs:
           "$RUNNER_TEMP/release-tests/bin/python" scripts/test-release-licenses.py
           "$RUNNER_TEMP/release-tests/bin/python" scripts/test-nabiman-update.py
           python3 scripts/test-license-issuer.py
+      # The release workflow stops at once when either of these fails on a tag.
+      - name: Versions agree and the changelog has their release notes
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
+          npm_version=$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')
+          echo "backend $cargo_version, frontend $npm_version"
+          test "$cargo_version" = "$npm_version"
+          grep -A1 '^name = "nabiman-server"$' backend/Cargo.lock | grep -Fx "version = \"$cargo_version\""
+          python3 scripts/release-notes.py "v$cargo_version" > /dev/null
       - name: Release script syntax
         run: |
           for f in install.sh packaging/nabiman-update scripts/package-release.sh scripts/prune-deployments.sh scripts/check-docker-pins.sh; do
@@ -82,8 +91,10 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --no-audit
-      # What ships must be clean. Test tooling only runs here, so a moderate
-      # advisory with no fix upstream (jest's sprintf-js) must not block CI.
+      # What ships must be clean (first line). Test and lint tooling only runs
+      # here, so a moderate advisory that upstream has not fixed without a
+      # breaking change (2026-12: glob/minimatch under jest 30 and eslint 10)
+      # does not block CI; a high one does.
       - name: Audit frontend dependencies
         working-directory: frontend
         run: |
@@ -164,7 +175,7 @@ jobs:
           python3 scripts/test-release-verification.py
           python3 scripts/test-release-signature.py
           python3 scripts/test-release-licenses.py
-          python3 scripts/check-release-key.py --allow-placeholder
+          python3 scripts/check-release-key.py
           python3 scripts/smoke-terminal-owner.py
           python3 scripts/smoke-terminal-registry.py
       - name: Verify account and public shared admission

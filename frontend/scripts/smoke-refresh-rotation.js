@@ -17,7 +17,7 @@ const {chromium}=require('playwright');
       if (location.origin!==session.origin || sessionStorage.getItem('fixture_initialized')) return;
       sessionStorage.setItem('fixture_initialized','1');
       sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);
-      localStorage.setItem('nabiman_lang','en');
+      localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');
     },{...initial,origin:new URL(base).origin});
     let rotations=0, expected=initial.refresh_token, lateStatus=true, expireSessions=false;
     let releaseLate; const rotated=new Promise(resolve=>{releaseLate=resolve;});

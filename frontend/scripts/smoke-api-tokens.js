@@ -6,7 +6,7 @@ const { autoConfirm, answerConfirm } = require('./confirm-modal');
   const b = await chromium.launch({ headless: true, executablePath: f.chromiumPath, args: ['--no-sandbox'] });
   try {
     const p = await b.newPage();
-    await p.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko'); }, f.token);
+    await p.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}'); }, f.token);
     await p.goto(f.base + '/#security/enterpriseauth');
     await p.getByRole('button', { name: 'API 키 관리', exact: true }).click();
     await p.getByLabel('키 이름', { exact: true }).fill(f.name || 'Browser token fixture');

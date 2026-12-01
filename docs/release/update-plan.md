@@ -19,7 +19,7 @@
 | 릴리스 CI | 있음. `v*` 태그 → x86_64·aarch64 빌드 → 패키지 smoke → 서명 → GitHub 릴리스 |
 | 서명 | 절차만 있음. minisign 키 미생성, `release` environment 미설정 |
 | 발행된 릴리스·태그 | 없음 |
-| 판 번호 | `backend/Cargo.toml` `0.1.0` 고정. 패키지의 `VERSION`은 `git describe` |
+| 판 번호 | `backend/Cargo.toml`·`frontend/package.json` `1.0.0`(릴리스 태그 `v1.0.0`과 같아야 하고 CI가 확인). 패키지의 `VERSION`은 태그(로컬 패키징은 `git describe`) |
 | `nabiman-update` | 있음(`packaging/nabiman-update`, 시험 `scripts/test-nabiman-update.py`). systemd 전제, `/usr/local/lib/nabiman/<판>/` + `current`/`previous` |
 | 화면의 업데이트 | 없음. `/api/updates/*`는 OS 패키지(apt/dnf) 업데이트용이라 다른 것 |
 | 구조 | 서버 프로그램 1개(Rust), 화면 묶음 1개(69 bundle, 지연 로딩 57곳). 모듈 경계는 코드 폴더로만 있음 |

@@ -275,6 +275,12 @@ mod tests {
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
+    /// The recovery tool checks a bundle's stored passwords without this module.
+    #[test]
+    fn the_recovery_tool_uses_the_same_binding_for_a_server_password() {
+        assert_eq!(Binding::server_password("srv_a").aad(), nabiman_server::recovery_bundle::server_password_aad("srv_a"));
+    }
+
     const A: Binding = Binding { kind: "remote-server", id: "srv_a", field: "password" };
 
     #[test]

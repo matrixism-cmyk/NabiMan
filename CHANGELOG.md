@@ -9,13 +9,16 @@
   테스트·빌드 후 `nabiman-linux-x86_64.tar.gz`·`nabiman-linux-aarch64.tar.gz`(체크섬·SBOM·라이선스 목록 포함)를
   만들고 minisign으로 서명해 릴리스에 붙입니다. 절차는 [docs/release/README.md](docs/release/README.md).
 - 태그 전에 `backend/Cargo.toml`과 `frontend/package.json`의 `version`을 같은 값으로 올리고,
-  아래 `Unreleased` 항목을 그 버전 제목으로 옮깁니다.
+  아래 `Unreleased` 항목을 그 버전 제목(`## [X.Y.Z] - 날짜`)으로 옮깁니다. 그 항목이 릴리스 노트가 됩니다
+  (`scripts/release-notes.py vX.Y.Z`). 태그와 버전이 다르거나 그 항목이 없으면 릴리스는 시작하자마자 실패합니다.
 - 실행 중인 서버의 버전과 빌드 커밋은 **진단 → 실행 중인 서버 버전**
   (`GET /api/diagnostics/runtime`)에서 확인합니다.
 
 ## [Unreleased]
 
-아직 태그된 릴리스가 없습니다. 지금까지의 주요 기능을 묶어 정리합니다.
+## [1.0.0] - 2026-12-01
+
+첫 릴리스입니다. 지금까지의 주요 기능을 묶어 정리합니다.
 
 ### 추가
 - **서버 관리**: 상태·리소스 차트, 프로세스·서비스·패키지·디스크·스왑, 방화벽·IP 차단,
@@ -70,3 +73,16 @@
   git 없이 빌드한 뒤 `unknown`이 남아 있던 문제를 고쳤습니다.
 - Makefile·Dockerfile도 `--locked`로 빌드하고, Docker 기반 이미지를 digest로 고정했습니다(Rust 1.97.1).
 - 400줄 제한을 넘던 소스 파일을 기능 단위 모듈로 나눴습니다(동작 변화 없음).
+
+### 보안
+- 릴리스 전 의존성 점검(`cargo deny`, `npm audit`)에서 나온 취약점 권고를 정리했습니다. actix-web 4.20·actix-http 3.22
+  (요청 경계·압축 해제 한도), actix-files 0.7, rustls 0.23.46, russh 0.65, rusqlite 0.43(SQLite 3.54 이상), tokio 1.54 등으로
+  올렸고, 올릴 수 없는 항목은 영향받는 코드가 릴리스 바이너리에 없다는 근거와 함께 `backend/deny.toml`과
+  [docs/security/dependencies.md](docs/security/dependencies.md)에 적었습니다.
+- 복구 묶음 검증(`nabiman-recovery`, `management-recovery.py`)이 서버 레코드에 묶여 저장된 비밀번호(v2 형식)도
+  `secret.key`로 풀리는지 확인합니다. 지금까지는 예전 형식(v1)만 확인해, 키가 맞지 않는 묶음을 걸러 내지 못했습니다.
+
+### 수정
+- tmux 3.8보다 낮은 버전(3.5a와 Ubuntu 26.04의 3.6에서 확인, 3.2a는 해당 없음)에서 NabiMan의 tmux 설정이 통째로 적용되지 않고
+  새 터미널마다 `unknown command: new-pane` 오류가 먼저 뜨던 문제를 고쳤습니다. tmux 3.8에만 있는 Ctrl+끌기(떠 있는 pane)와
+  오른쪽 클릭 메뉴는 3.8 이상에서만 읽고, 그보다 낮은 tmux는 자체 메뉴를 그대로 쓰며 나머지 설정(마우스·복사·스크롤백)은 모두 적용됩니다.

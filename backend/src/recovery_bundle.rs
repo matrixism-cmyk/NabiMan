@@ -74,6 +74,17 @@ fn inventory(root: &Path, dir: &Path, found: &mut BTreeSet<String>) -> Result<()
     }
     Ok(())
 }
+/// The associated data a saved server's password is sealed under since v2:
+/// `secret_store::Binding::server_password(id)`, whose test keeps the two in
+/// step (the recovery tool is built without the server's modules).
+pub fn server_password_aad(id: &str) -> Vec<u8> {
+    let mut out = b"nabiman-secret-v2".to_vec();
+    for part in ["remote-server", id, "password"] {
+        out.extend_from_slice(&(part.len() as u32).to_be_bytes());
+        out.extend_from_slice(part.as_bytes());
+    }
+    out
+}
 fn json(path: &Path) -> Result<serde_json::Value, String> {
     let file = fs::File::open(path).map_err(|_| "Required bundle data missing")?;
     serde_json::from_reader(file.take(16 * 1024 * 1024))
@@ -177,12 +188,20 @@ pub fn verify(root: &Path) -> Result<Verification, String> {
         serde_json::json!([])
     };
     let servers = servers.as_array().ok_or("Invalid server inventory")?;
-    let mut encrypted: Vec<String> = servers
-        .iter()
-        .filter_map(|server| server.get("password_enc").and_then(|v| v.as_str()))
-        .filter(|value| value.starts_with("v1:"))
-        .map(str::to_owned)
-        .collect();
+    // Each stored secret with the associated data it was sealed under: none
+    // for v1, the record's binding for v2 (secret_store.rs).
+    let mut encrypted: Vec<(String, Vec<u8>)> = Vec::new();
+    for server in servers {
+        let value = server.get("password_enc").and_then(|v| v.as_str()).unwrap_or("");
+        if value.starts_with("v1:") {
+            encrypted.push((value.to_owned(), Vec::new()));
+        } else if value.starts_with("v2:") {
+            let id = server.get("id").and_then(|v| v.as_str()).ok_or("Invalid server inventory")?;
+            encrypted.push((value.to_owned(), server_password_aad(id)));
+        } else if !value.is_empty() {
+            return Err("Unsupported server credential".into());
+        }
+    }
     let forwarding = root.join("auth/audit-forwarding.sqlite3");
     if forwarding.exists() {
         let db = rusqlite::Connection::open_with_flags(
@@ -207,12 +226,12 @@ pub fn verify(root: &Path) -> Result<Verification, String> {
             if !value.starts_with("v1:") {
                 return Err("Unsupported forwarding credential".into());
             }
-            encrypted.push(value);
+            encrypted.push((value, Vec::new()));
         }
     }
     if root.join("auth/secret.key").exists() || !encrypted.is_empty() {
         use aes_gcm::{
-            aead::{Aead, KeyInit},
+            aead::{Aead, KeyInit, Payload},
             Aes256Gcm, Nonce,
         };
         let key = hex::decode(
@@ -223,7 +242,7 @@ pub fn verify(root: &Path) -> Result<Verification, String> {
         .map_err(|_| "Invalid stored credential key")?;
         let cipher =
             Aes256Gcm::new_from_slice(&key).map_err(|_| "Invalid stored credential key")?;
-        for value in &encrypted {
+        for (value, aad) in &encrypted {
             let parts: Vec<_> = value.split(':').collect();
             if parts.len() != 3 {
                 return Err("Invalid encrypted credential".into());
@@ -234,7 +253,7 @@ pub fn verify(root: &Path) -> Result<Verification, String> {
                 return Err("Invalid credential nonce".into());
             }
             let _plain = cipher
-                .decrypt(Nonce::from_slice(&nonce), data.as_slice())
+                .decrypt(Nonce::from_slice(&nonce), Payload { msg: data.as_slice(), aad })
                 .map_err(|_| "Credential key does not decrypt stored server credentials")?;
         }
     }

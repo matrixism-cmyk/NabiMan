@@ -8,6 +8,10 @@ const { chromium } = require('playwright');
     await page.addInitScript(({ token }) => {
       sessionStorage.setItem('nabiman_token', token);
       localStorage.setItem('nabiman_lang', 'en');
+      // A new install shows its administrator the getting-started checklist in
+      // the lower right corner, over this page's action buttons, until it is
+      // dismissed. This browser has dismissed it (firstRunState.ts).
+      localStorage.setItem('nabiman_first_run:admin', JSON.stringify({ dismissed: true, done: [] }));
     }, fixture);
     // The host need not run systemd. Stub only the inventory reader, never control/inspection.
     await page.route('**/api/services', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({

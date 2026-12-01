@@ -55,6 +55,30 @@ fn manifest(root: &Path) {
     let files:BTreeMap<_,_>=found.into_iter().map(|name|{let path=root.join(&name);let mode=if name=="runtime/nabiman-server"{0o700}else{0o600};(name,serde_json::json!({"sha256":digest(&path).unwrap(),"size":fs::metadata(path).unwrap().len(),"mode":mode}))}).collect();
     fs::write(root.join("manifest.json"),serde_json::to_vec(&serde_json::json!({"schema_version":1,"kind":"nabiman-management-state","snapshot_id":uuid::Uuid::new_v4(),"created_at":chrono::Utc::now().to_rfc3339(),"files":files,"excluded":["remote target data"]})).unwrap()).unwrap();
 }
+/// A password sealed for its server record (v2) is checked too: with the
+/// record's binding it counts, under another record's id it does not decrypt.
+#[test]
+fn verifies_record_bound_server_passwords() {
+    use aes_gcm::aead::Payload;
+    let f = fixture();
+    let seal = |id: &str| {
+        let aad = server_password_aad(id);
+        let sealed = Aes256Gcm::new_from_slice(&[7u8; 32]).unwrap()
+            .encrypt(Nonce::from_slice(&[5u8; 12]), Payload { msg: b"bound secret".as_slice(), aad: &aad })
+            .unwrap();
+        format!("v2:{}:{}", hex::encode([5u8; 12]), hex::encode(sealed))
+    };
+    let write = |value: serde_json::Value| {
+        fs::write(f.0.join("auth/remote_servers.json"), serde_json::to_vec(&value).unwrap()).unwrap();
+        manifest(&f.0);
+    };
+    write(serde_json::json!([{"id":"server","password_enc":seal("server")},{"id":"keyed","password_enc":""}]));
+    assert_eq!(verify(&f.0).unwrap().encrypted_credentials_verified, 1);
+    write(serde_json::json!([{"id":"server","password_enc":seal("another")}]));
+    assert!(verify(&f.0).is_err());
+    write(serde_json::json!([{"id":"server","password_enc":"v9:00:00"}]));
+    assert!(verify(&f.0).is_err());
+}
 #[test]
 fn verifies_real_secret_key_and_rejects_missing_or_mismatched_keys() {
     let f = fixture();

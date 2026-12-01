@@ -57,7 +57,7 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
 ## 릴리스 만들기
 
 1. `backend/Cargo.toml`과 `frontend/package.json`의 `version`을 새 버전으로 올립니다(같은 값).
-2. `CHANGELOG.md`의 `Unreleased`를 그 버전 제목으로 옮깁니다.
+2. `CHANGELOG.md`의 `Unreleased`를 그 버전 제목(`## [1.2.0] - 날짜`)으로 옮깁니다. 이 항목이 GitHub 릴리스의 본문이 됩니다(`python3 scripts/release-notes.py v1.2.0`으로 미리 볼 수 있습니다).
 3. 커밋하고 태그를 올립니다:
    ```sh
    git tag -a v1.2.0 -m "NabiMan 1.2.0"
@@ -68,7 +68,7 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
    - **publish** (`release` environment): 두 아키텍처의 산출물을 모아 minisign으로 하나씩 서명하고, 저장소의 공개 키로 모두 다시 확인한 다음 GitHub 릴리스에 붙입니다(`install.sh`와 그 서명 포함).
 5. 릴리스 페이지에서 `.minisig`가 모든 파일에 붙었는지 보고, 위의 검증을 한 번 해 봅니다.
 
-태그가 패키지 버전과 다르거나, 서명 키가 아직 placeholder이거나, 출하되는 의존성의 라이선스가 정책 밖이면 릴리스는 실패합니다.
+태그가 패키지 버전(`Cargo.toml`·`Cargo.lock`·`package.json`)과 다르거나, `CHANGELOG.md`에 그 버전 항목이 없거나, 서명 키가 아직 placeholder이거나, 출하되는 의존성의 라이선스가 정책 밖이면 릴리스는 실패합니다.
 
 ### aarch64 빌드
 

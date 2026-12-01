@@ -164,7 +164,7 @@ impl Store {
             let count = tx.execute("DELETE FROM deliveries WHERE destination=?1", [key])?;
             tx.execute(
                 "UPDATE forwarding_counters SET value=value+?1 WHERE name='cancelled'",
-                [count],
+                [count as i64],
             )?;
             match action {
                 "enable" | "disable" => {
@@ -263,7 +263,7 @@ impl Store {
             }
             tx.execute(
                 "UPDATE forwarding_counters SET value=value+?1 WHERE name='acknowledged'",
-                [count],
+                [count as i64],
             )?;
         }
         tx.commit()?;

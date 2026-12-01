@@ -11,7 +11,7 @@ const fs=require('fs');const {chromium}=require('playwright');
   if(!viewer || (await api.get(f.base+'/api/backup/schedules',{headers:{Authorization:'Bearer '+viewer.token}})).status()!==403)throw Error('viewer can read backup schedule paths');
   for(const data of [{name:'invalid',paths:['--checkpoint-action=exec=invalid'],cron_expr:'* * * * *'},{name:'invalid',paths:[f.source],cron_expr:'60 * * * *'}])if((await api.post(f.base+'/api/backup/schedules',{headers,data})).status()!==400)throw Error('unsafe schedule accepted');
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');},root.token);
+  await page.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');},root.token);
   await page.goto(f.base+'/#management/backup');
   await page.getByRole('button',{name:'Schedules',exact:true}).click();
   await page.getByRole('button',{name:'Add Schedule',exact:true}).click();

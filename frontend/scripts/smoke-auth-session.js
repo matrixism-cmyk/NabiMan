@@ -21,6 +21,9 @@ const { chromium } = require('playwright');
           sessionStorage.setItem('nabiman_token', token);
           sessionStorage.setItem('nabiman_refresh', refresh_token);
           localStorage.setItem('nabiman_lang', 'en');
+          // The administrator has dismissed the getting-started checklist, which
+          // a new install lays over the lower right corner (firstRunState.ts).
+          localStorage.setItem('nabiman_first_run:admin', JSON.stringify({ dismissed: true, done: [] }));
         }, session);
         await page.route('**/api/services', route => route.fulfill({ json: {
           success: true, data: [{ name: 'never-dispatched-fixture', description: 'Race fixture',

@@ -33,7 +33,9 @@ with tempfile.TemporaryDirectory(prefix='nb-os-account-root-') as temporary:
     t=root/str(p).lstrip('/');t.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,t);t.chmod(0o755)
  for name in ['/usr/sbin/useradd','/usr/sbin/userdel','/usr/sbin/chpasswd','/usr/bin/crontab','/bin/sh','/bin/bash','/lib/x86_64-linux-gnu/security/pam_unix.so','/sbin/unix_chkpwd','/sbin/unix_update']:
   original=pathlib.Path(name+'.distrib')
-  copy_binary(original if original.is_file() else name,name)
+  # Newer images keep some of these elsewhere on PATH (/usr/bin instead of /usr/sbin).
+  found=name if pathlib.Path(name).is_file() else shutil.which(pathlib.Path(name).name,path='/usr/sbin:/usr/bin:/sbin:/bin') or name
+  copy_binary(original if original.is_file() else found,name)
  copy_binary(BINARY,'/usr/local/bin/nabiman-server')
  for name in ['etc/pam.d','etc/default','home','root','tmp','dev','var/mail','var/lib/nabiman','proc/self','run','var/spool/cron/crontabs']:(root/name).mkdir(parents=True,exist_ok=True)
  configs={'passwd':'root:x:0:0::/root:/bin/bash\nfixture_seed:x:60000:60000::/nonexistent:/bin/sh\n','group':'root:x:0:\ncrontab:x:101:\nfixture_seed:x:60000:\n','shadow':'root:!:20000:0:99999:7:::\nfixture_seed:!:20000:0:99999:7:::\n','gshadow':'root:!::\nfixture_seed:!::\n','shells':'/bin/bash\n/bin/sh\n','nsswitch.conf':'passwd: files\ngroup: files\nshadow: files\nhosts: files\n','hosts':'127.0.0.1 localhost\n','login.defs':'UID_MIN 1000\nUID_MAX 65533\nGID_MIN 1000\nGID_MAX 65533\nUSERGROUPS_ENAB yes\nCREATE_HOME yes\nENCRYPT_METHOD SHA512\nSUB_UID_MIN 100000\nSUB_UID_MAX 600100000\nSUB_UID_COUNT 65536\nSUB_GID_MIN 100000\nSUB_GID_MAX 600100000\nSUB_GID_COUNT 65536\n','pam.d/chpasswd':'password required pam_unix.so sha512\n','default/useradd':'GROUP=0\nHOME=/home\nSHELL=/bin/bash\nCREATE_MAIL_SPOOL=no\n','subuid':'','subgid':''}
@@ -55,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='nb-os-account-root-') as temporary:
    r=c.getresponse();raw=r.read();return r.status,json.loads(raw) if raw.startswith(b'{') else None
   finally:c.close()
  with (root/'server.log').open('w') as log:
-  p=subprocess.Popen(['/usr/sbin/chroot',str(root),'/usr/local/bin/nabiman-server'],env=env,stdout=log,stderr=log)
+  p=subprocess.Popen([shutil.which('chroot',path='/usr/sbin:/usr/bin:/sbin:/bin') or '/usr/sbin/chroot',str(root),'/usr/local/bin/nabiman-server'],env=env,stdout=log,stderr=log)
   try:
    for _ in range(300):
     assert p.poll() is None,'Chroot fixture exited: '+(root/'server.log').read_text()[-1200:]

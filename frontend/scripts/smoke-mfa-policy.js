@@ -34,21 +34,26 @@ function otp(secret){let bits='';for(const c of secret)bits+='ABCDEFGHIJKLMNOPQR
    const managerCodes=await enroll(sessions.manager.token);sessions.manager=await factor('manager',managerCodes[0]);
    assert(sessions.manager.token,'MFA manager login failed');
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-   await page.addInitScript(({session,base})=>{if(location.origin===base&&!sessionStorage.getItem('nabiman_token')){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','ko');}}, {session:sessions.manager,base:f.base});
+   await page.addInitScript(({session,base})=>{if(location.origin===base&&!sessionStorage.getItem('nabiman_token')){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}}, {session:sessions.manager,base:f.base});
    await page.goto(f.base+'/#administration/scopeSettings');
    await page.getByRole('heading',{name:'tenant·서버 운영 설정',exact:true}).waitFor();
    await page.getByLabel('관리할 소속').selectOption('server:'+server);
    const memberPage=await context.newPage();memberPage.on('pageerror',e=>errors.push(e.message));
-   await memberPage.addInitScript(({session,base})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');}}, {session:sessions.member,base:f.base});
+   await memberPage.addInitScript(({session,base})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}}, {session:sessions.member,base:f.base});
    await memberPage.goto(f.base+'/#remote/remote');
-   await memberPage.getByRole('button',{name:'상태 확인',exact:true}).waitFor();
+   await memberPage.getByRole('button',{name:'Check status',exact:true}).waitFor();
    await page.getByLabel('소속 회원의 2단계 인증 필수',{exact:true}).check();
    await page.getByLabel('변경 사유',{exact:true}).fill('MFA required for members');
    await page.getByRole('button',{name:'운영 설정 저장',exact:true}).click();
    await page.getByRole('status').filter({hasText:'소속 운영 설정을 저장했습니다'}).waitFor();
    const blocked=await call('/api/remote-servers',undefined,sessions.member.token,'GET');
    assert(blocked.status===403&&blocked.headers['x-nabiman-mfa-required']==='1','existing login not gated');
-   const crossOrigin=await context.newPage();await crossOrigin.goto(f.base.replace('127.0.0.1','localhost')+'/signup');
+   // A page of another origin that is not NabiMan's own: NabiMan's pages carry a
+   // Content-Security-Policy (connect-src 'self') and could not call another origin.
+   // Chromium asks the user before such a page may call a loopback address; the fixture says yes.
+   await context.grantPermissions(['local-network-access']);
+   const crossOrigin=await context.newPage();const elsewhere=f.base.replace('127.0.0.1','localhost')+'/other-frontend-fixture';
+   await crossOrigin.route(elsewhere,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>other frontend</title>'}));await crossOrigin.goto(elsewhere);
    const exposed=await crossOrigin.evaluate(async({base,token})=>{const anonymous=await fetch(base+'/api/remote-servers');const r=await fetch(base+'/api/remote-servers',{headers:{Authorization:'Bearer '+token}});return [anonymous.status,r.status,r.headers.get('X-Nabiman-MFA-Required')];},{base:f.base,token:sessions.member.token});
    assert(JSON.stringify(exposed)==='[401,403,"1"]','separate frontend origin cannot read authenticated MFA policy denial');await crossOrigin.close();
    const foreign=await context.request.get(f.base+'/api/remote-servers',{headers:{Origin:'https://untrusted.example',Authorization:'Bearer '+root.token}});assert(!foreign.headers()['access-control-allow-origin'],'untrusted origin can read authenticated response');
@@ -56,7 +61,7 @@ function otp(secret){let bits='';for(const c of secret)bits+='ABCDEFGHIJKLMNOPQR
    assert((await me(sessions.member.token)).body.data.mfa_blocked,'me lacks enrollment requirement');
    assert(!(await me(sessions.other.token)).body.data.mfa_blocked,'unrelated member gated');
    assert((await call('/api/remote-servers',undefined,sessions.manager.token,'GET')).status===200,'verified manager gated');
-   await memberPage.getByRole('button',{name:'상태 확인',exact:true}).click();
+   await memberPage.getByRole('button',{name:'Check status',exact:true}).click();
    await memberPage.getByText('Your organization requires two-step verification before you can access the service.',{exact:true}).waitFor();
    await memberPage.getByRole('button',{name:'Set up authenticator',exact:true}).waitFor();
    assert(await memberPage.locator('.terminal-window').count()===0,'terminal visible in enrollment gate');
