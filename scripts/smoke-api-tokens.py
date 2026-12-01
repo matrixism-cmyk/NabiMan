@@ -54,8 +54,10 @@ with tempfile.TemporaryDirectory(prefix='nb-tokens-') as temporary:
    token=create();raw=token['key'];assert len(raw)==68
    assert call('/api/server/status',token=raw)[0]==200
    assert call('/api/server/status',extra={'X-API-Key':raw})[0]==200
-   for path in ['/api/users','/api/apikeys','/api/terminal','/api/remote-servers','/api/audit/health','/api/mec/v1/tenants','/api/server/status/extra','/api/%73erver/status']:
+   for path in ['/api/users','/api/apikeys','/api/terminal','/api/remote-servers','/api/audit/health','/api/mec/v1/tenants','/api/server/status/extra']:
     assert call(path,token=raw)[0]==403,path
+   # A second spelling of an allowed path is refused before any rule is read (auth_gate.rs).
+   assert call('/api/%73erver/status',token=raw)[0]==400
    assert call('/api/apikeys',{'name':'escalation'},raw)[0]==403
    assert call('/api/server/status?token='+raw)[0]==401
    assert call('/api/server/status',token=jwt,extra={'X-API-Key':raw})[0]==401

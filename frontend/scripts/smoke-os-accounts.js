@@ -1,6 +1,6 @@
 const fs=require('fs');const {chromium}=require('playwright');
 (async()=>{const f=JSON.parse(fs.readFileSync(0,'utf8'));const browser=await chromium.launch({headless:true,executablePath:f.chromiumPath,args:['--no-sandbox']});try{
- const context=await browser.newContext();await context.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');},f.token);
+ const context=await browser.newContext();await context.addInitScript(token=>{sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');},f.token);
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(f.base+'/#security/accounts');await page.getByRole('heading',{name:'Local OS accounts',exact:true}).waitFor();
  await page.getByRole('button',{name:'Add User',exact:true}).click();await page.getByLabel('Username',{exact:true}).fill('nbosbrowser');await page.getByLabel('New Password',{exact:true}).fill('fixture-browser-password-long');
  let response=page.waitForResponse(r=>r.url().endsWith('/api/accounts')&&r.request().method()==='POST');await page.getByRole('button',{name:'Create',exact:true}).click();let r=await response;if(r.status()!==200||!(await r.json()).success)throw Error('Create failed');

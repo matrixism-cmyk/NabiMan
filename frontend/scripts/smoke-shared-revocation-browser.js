@@ -23,7 +23,7 @@ function requireProof(condition, message) { if (!condition) throw new Error(mess
     });
     await page.addInitScript(origin => {
       if (window.top !== window || window.location.origin !== origin) return;
-      localStorage.setItem('nabiman_lang', 'ko');
+      localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');
       sessionStorage.setItem('nabiman_token', 'unused-control-plane-fixture');
       window.__shareCloseCodes = []; window.__shareSocketCount = 0; window.__shareSockets = []; window.__shareSocketUrls = [];
       const Native = window.WebSocket;
@@ -47,7 +47,7 @@ function requireProof(condition, message) { if (!condition) throw new Error(mess
     const owner = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     owner.on('pageerror', error => errors.push('Owner: ' + error.message.split('\n')[0]));
     owner.on('websocket', ws => ws.on('framereceived', frame => { if (typeof frame.payload === 'string' && frame.payload.startsWith('\x02SESSION:')) sessions.push(frame.payload.slice(9)); }));
-    await owner.addInitScript(({ token, refresh, origin }) => { if (window.top !== window || window.location.origin !== origin) return; localStorage.setItem('nabiman_lang', 'ko'); sessionStorage.setItem('nabiman_token', token); sessionStorage.setItem('nabiman_refresh', refresh); sessionStorage.setItem('nabiman_role', 'admin'); }, { ...fixture, origin: base });
+    await owner.addInitScript(({ token, refresh, origin }) => { if (window.top !== window || window.location.origin !== origin) return; localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}'); sessionStorage.setItem('nabiman_token', token); sessionStorage.setItem('nabiman_refresh', refresh); sessionStorage.setItem('nabiman_role', 'admin'); }, { ...fixture, origin: base });
     await owner.goto(base + '/#remote/remote');
     proofPhase = 'owner terminal';
     await owner.locator('.rw-item').filter({ hasText: '로컬 셸' }).click();

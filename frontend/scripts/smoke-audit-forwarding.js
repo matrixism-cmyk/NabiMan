@@ -6,7 +6,7 @@ const { autoConfirm, answerConfirm } = require('./confirm-modal');
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage();
-    await page.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko'); }, fixture.token);
+    await page.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}'); }, fixture.token);
     await page.goto(fixture.base + '/#security/audit');
     await page.getByLabel('수신처 이름', { exact: true }).fill('Browser receiver');
     await page.getByLabel('HTTPS 수신 주소', { exact: true }).fill(fixture.receiver);

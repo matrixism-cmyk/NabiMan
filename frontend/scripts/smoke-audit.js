@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage();
-    await page.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko'); }, fixture.token);
+    await page.addInitScript(token => { sessionStorage.setItem('nabiman_token', token); localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}'); }, fixture.token);
     await page.goto(fixture.base + '/#security/audit');
     await page.getByRole('heading', { name: '기록 저장 상태와 원본 검사', exact: true }).waitFor();
     if (await page.getByRole('button', { name: '감사 로그 삭제', exact: true }).count()) throw new Error('Destructive clear remains exposed');

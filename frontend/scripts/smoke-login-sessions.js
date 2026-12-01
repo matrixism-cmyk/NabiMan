@@ -29,7 +29,7 @@ const { autoConfirm, answerConfirm } = require('./confirm-modal');
     page.on('pageerror',e=>errors.push(e.name)); page.on('dialog',d=>d.accept()); await autoConfirm(page);
     await page.addInitScript(session=>{
       sessionStorage.setItem('nabiman_token',session.token); sessionStorage.setItem('nabiman_refresh',session.refresh_token);
-      localStorage.setItem('nabiman_lang','en');
+      localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');
     },first);
     await page.goto(base+'/#administration/loginSessions');
     await page.getByRole('heading',{name:'Login sessions',exact:true}).waitFor();

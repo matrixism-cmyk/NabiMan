@@ -34,12 +34,12 @@ function otp(secret){let bits='';for(const c of secret)bits+='ABCDEFGHIJKLMNOPQR
    const managerCodes=await enroll(sessions.manager.token);sessions.manager=await factor('manager',managerCodes[0]);
    assert(sessions.manager.token,'MFA manager login failed');
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-   await page.addInitScript(({session,base})=>{if(location.origin===base&&!sessionStorage.getItem('nabiman_token')){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','ko');}}, {session:sessions.manager,base:f.base});
+   await page.addInitScript(({session,base})=>{if(location.origin===base&&!sessionStorage.getItem('nabiman_token')){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}}, {session:sessions.manager,base:f.base});
    await page.goto(f.base+'/#administration/scopeSettings');
    await page.getByRole('heading',{name:'tenant·서버 운영 설정',exact:true}).waitFor();
    await page.getByLabel('관리할 소속').selectOption('server:'+server);
    const memberPage=await context.newPage();memberPage.on('pageerror',e=>errors.push(e.message));
-   await memberPage.addInitScript(({session,base})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');}}, {session:sessions.member,base:f.base});
+   await memberPage.addInitScript(({session,base})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}}, {session:sessions.member,base:f.base});
    await memberPage.goto(f.base+'/#remote/remote');
    await memberPage.getByRole('button',{name:'상태 확인',exact:true}).waitFor();
    await page.getByLabel('소속 회원의 2단계 인증 필수',{exact:true}).check();

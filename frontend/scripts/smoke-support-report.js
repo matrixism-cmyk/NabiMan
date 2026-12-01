@@ -22,7 +22,7 @@ const fs=require('fs');const path=require('path');const {chromium}=require('play
   check(invalid.status()===400,'arbitrary collection options accepted');
   const saved={};for(const file of ['users.json','remote_servers.json'])saved[file]=fs.readFileSync(path.join(f.authDirectory,file),'utf8');
   const page=await context.newPage();const errors=[];const external=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(f.base+'/'))external.push(r.url());});
-  await page.addInitScript(({base,session})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');}},{base:f.base,session:root});
+  await page.addInitScript(({base,session})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',session.token);sessionStorage.setItem('nabiman_refresh',session.refresh_token);localStorage.setItem('nabiman_lang','en');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}},{base:f.base,session:root});
   await page.goto(f.base+'/#monitoring/diagnostics');
   await page.getByRole('heading',{name:'Support diagnostic report',exact:true}).waitFor();
   const collecting=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==='POST');

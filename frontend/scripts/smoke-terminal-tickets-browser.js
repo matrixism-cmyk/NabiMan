@@ -24,7 +24,7 @@ const path = require('path');
     });
     await page.addInitScript(({ token, refresh, origin }) => {
       if (window.top !== window || window.location.origin !== origin) return;
-      localStorage.setItem('nabiman_lang', 'ko');
+      localStorage.setItem('nabiman_lang', 'ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');
       if (!sessionStorage.getItem('ticket_smoke_bootstrapped')) {
         sessionStorage.setItem('nabiman_token', token);
         sessionStorage.setItem('nabiman_refresh', refresh);

@@ -27,7 +27,7 @@ const { autoConfirm, answerConfirm } = require('./confirm-modal');
    check((await call(path,{expected_revision:initial.revision},manager,'PUT')).status===400,'missing reason accepted');
    check((await call(path,{expected_revision:initial.revision,change_reason:'Forged metadata test',history:[],actor:'forged'},manager,'PUT')).status===400,'caller-supplied history metadata accepted');
    const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await autoConfirm(page);
-   await page.addInitScript(({base,token})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','ko');}},{base:f.base,token:manager});
+   await page.addInitScript(({base,token})=>{if(location.origin===base){sessionStorage.setItem('nabiman_token',token);localStorage.setItem('nabiman_lang','ko');/* getting-started checklist dismissed: see smoke-service-control.js */localStorage.setItem('nabiman_first_run:admin','{"dismissed":true,"done":[]}');}},{base:f.base,token:manager});
    await page.goto(f.base+'/#administration/scopeSettings');
    await page.getByLabel('소속 회원에게 표시할 공지').fill('My unsaved revision');
    await page.getByLabel('변경 사유',{exact:true}).fill('Manager reviewed the notice');
