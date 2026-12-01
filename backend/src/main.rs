@@ -336,7 +336,7 @@ async fn serve() -> std::io::Result<()> {
                     .index_file("index.html")
                     .default_handler(web::to(move || {
                         let path = index_path.clone();
-                        async move { afs::NamedFile::open_async(path).await }
+                        async move { afs::NamedFile::open(path) }
                     })),
             )
     })

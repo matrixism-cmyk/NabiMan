@@ -67,7 +67,7 @@ async fn get_drive_file(req: HttpRequest, path: web::Path<(String, String)>) -> 
     let Some(host) = host_of(&target) else {
         return HttpResponse::NotFound().finish();
     };
-    match actix_files::NamedFile::open_async(drive_dir(&host).join(&name)).await {
+    match actix_files::NamedFile::open(drive_dir(&host).join(&name)) {
         Ok(file) => file
             .set_content_disposition(ContentDisposition {
                 disposition: DispositionType::Attachment,
