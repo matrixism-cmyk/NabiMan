@@ -41,6 +41,12 @@ jobs:
           npm_version=$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')
           echo "tag $tag, backend $cargo_version, frontend $npm_version"
           test "$tag" = "$cargo_version" && test "$tag" = "$npm_version"
+          # The lock must agree too (cargo build --locked would fail much later).
+          grep -A1 '^name = "nabiman-server"$' backend/Cargo.lock | grep -Fx "version = \"$tag\""
+
+      # The tag's CHANGELOG.md section becomes the release notes (publish job).
+      - name: CHANGELOG has this version's release notes
+        run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" > /dev/null
 
       - name: Base images pinned by digest
         run: bash scripts/check-docker-pins.sh
@@ -152,9 +158,13 @@ jobs:
           for a in nabiman-linux-*.tar.gz; do
             python3 ../scripts/verify-release.py "$a" --public-key-file ../docs/release/nabiman-release.pub --require-signature
           done
+      - name: Release notes from CHANGELOG.md
+        run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          name: NabiMan ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
           files: |
             release/nabiman-linux-*.tar.gz
             release/*.sha256
