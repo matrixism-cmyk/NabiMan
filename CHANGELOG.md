@@ -81,3 +81,8 @@
   [docs/security/dependencies.md](docs/security/dependencies.md)에 적었습니다.
 - 복구 묶음 검증(`nabiman-recovery`, `management-recovery.py`)이 서버 레코드에 묶여 저장된 비밀번호(v2 형식)도
   `secret.key`로 풀리는지 확인합니다. 지금까지는 예전 형식(v1)만 확인해, 키가 맞지 않는 묶음을 걸러 내지 못했습니다.
+
+### 수정
+- tmux 3.8보다 낮은 버전(3.5a와 Ubuntu 26.04의 3.6에서 확인, 3.2a는 해당 없음)에서 NabiMan의 tmux 설정이 통째로 적용되지 않고
+  새 터미널마다 `unknown command: new-pane` 오류가 먼저 뜨던 문제를 고쳤습니다. tmux 3.8에만 있는 Ctrl+끌기(떠 있는 pane)와
+  오른쪽 클릭 메뉴는 3.8 이상에서만 읽고, 그보다 낮은 tmux는 자체 메뉴를 그대로 쓰며 나머지 설정(마우스·복사·스크롤백)은 모두 적용됩니다.
