@@ -79,3 +79,5 @@
   (요청 경계·압축 해제 한도), actix-files 0.7, rustls 0.23.46, russh 0.65, rusqlite 0.43(SQLite 3.54 이상), tokio 1.54 등으로
   올렸고, 올릴 수 없는 항목은 영향받는 코드가 릴리스 바이너리에 없다는 근거와 함께 `backend/deny.toml`과
   [docs/security/dependencies.md](docs/security/dependencies.md)에 적었습니다.
+- 복구 묶음 검증(`nabiman-recovery`, `management-recovery.py`)이 서버 레코드에 묶여 저장된 비밀번호(v2 형식)도
+  `secret.key`로 풀리는지 확인합니다. 지금까지는 예전 형식(v1)만 확인해, 키가 맞지 않는 묶음을 걸러 내지 못했습니다.
