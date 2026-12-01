@@ -86,3 +86,32 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.pbkdf2]
 opt-level = 3
+
+# A name with no account costs a bcrypt check too (password_check.rs), and the
+# sign-in limits are per minute: unoptimized, 300 attempts take five minutes
+# and the admission smoke never reaches the limit it tests.
+[profile.dev.package.bcrypt]
+opt-level = 3
+[profile.dev.package.blowfish]
+opt-level = 3
+
+# The recovery smoke packs the debug server itself (600 MB) through gzip and
+# age, inside the archive writer's five-minute limit.
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.tar]
+opt-level = 3
+[profile.dev.package.age]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3

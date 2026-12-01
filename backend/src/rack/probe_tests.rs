@@ -39,7 +39,12 @@ async fn a_tcp_check_is_one_connect_to_the_port() {
     let (_stream, _) = listener.accept().await.unwrap();
     assert!(tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept()).await.is_err(), "one connect, not two");
     drop(listener);
-    // Nothing listens there any more: refused is no answer, not an error.
+    // Nothing listens: refused is no answer, not an error. The port is bound
+    // (and never listened on) so that no other test, and no chance pick of it
+    // as the probe's own source port, can make it answer.
+    let closed = tokio::net::TcpSocket::new_v4().unwrap();
+    closed.bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+    let port = closed.local_addr().unwrap().port();
     assert_eq!(SystemProber.probe((Ipv4Addr::LOCALHOST, Method::Tcp(port))).await, Outcome::NoReply);
 }
 

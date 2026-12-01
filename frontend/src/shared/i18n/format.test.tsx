@@ -5,6 +5,9 @@ import { formatDate, formatDateTime, formatNumber, formatTime, localeOf, setForm
 
 const at = Date.UTC(2026, 10, 11, 15, 4, 5);
 const opts: Intl.DateTimeFormatOptions = { timeZone: 'UTC' };
+// Korean puts the day period first. Its word depends on the runtime's ICU data:
+// "오후" in current browsers and Node 22, "PM" in Node 20 (CLDR 42-43).
+const koreanAfternoon = /^(오후|PM) 3:04:05$/;
 
 afterEach(() => setFormatLang('ko'));
 
@@ -15,7 +18,7 @@ describe('format', () => {
     expect(formatTime(at, opts)).toBe('3:04:05 PM');
     expect(formatDateTime(at, opts)).not.toMatch(/오후|午後/);
     setFormatLang('ko');
-    expect(formatTime(at, opts)).toMatch(/^오후 3:04:05$/);
+    expect(formatTime(at, opts)).toMatch(koreanAfternoon);
     setFormatLang('ja');
     expect(formatTime(at, opts)).toBe('15:04:05');
     expect(formatDate(at, opts)).toBe('2026/11/11');
@@ -49,7 +52,7 @@ function Clock() {
 it('the provider keeps the format language in step with the chosen one', () => {
   localStorage.setItem('nabiman_lang', 'ko');
   render(<I18nProvider translations={{}}><Clock /></I18nProvider>);
-  expect(screen.getByTestId('when')).toHaveTextContent('오후');
+  expect(screen.getByTestId('when')).toHaveTextContent(koreanAfternoon);
   act(() => { screen.getByRole('button').click(); });
   expect(screen.getByTestId('when')).toHaveTextContent('3:04:05 PM');
 });
