@@ -50,7 +50,7 @@ SERVICE_FILE="/etc/systemd/system/nabiman.service"
 # The release signing public key (minisign). Release builds refuse to publish
 # while this differs from docs/release/nabiman-release.pub, so the key that
 # checks a package never comes from the download it checks.
-NABIMAN_RELEASE_PUBKEY='PLACEHOLDER'
+NABIMAN_RELEASE_PUBKEY='RWQVJb1xP+vHuzOFqY7Q+0kf9E4gDG3pNmSsJagAVqmf/tapCRxRlhMX'
 
 VERSION="${NABIMAN_VERSION:-latest}"
 BASE_URL="${NABIMAN_RELEASE_BASE:-}"
