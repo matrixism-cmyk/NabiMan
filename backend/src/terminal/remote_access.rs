@@ -68,9 +68,12 @@ impl RemoteBinding {
             && self.port == other.port
             && self.user == other.user
             && same_or_tighter(&self.auth_method, &other.auth_method)
-            && self.approval_version == other.approval_version
+            // A key approved again is a new approval only if it is a different
+            // key: approving the very same key once more (while sorting out a
+            // connection, say) leaves the open sessions as they are.
             && self.public_key == other.public_key
             && self.fingerprint == other.fingerprint
+            && (self.approval_version == other.approval_version || !self.public_key.is_empty())
             && self.terminal == other.terminal
     }
     /// A one-off Telnet target typed in the ad-hoc dialog, not a saved server.
@@ -189,7 +192,7 @@ mod tests {
         let server = server();
         let binding = RemoteBinding::from_server(&server).unwrap();
         assert!(binding.matches(&server));
-        for change in 0..8 {
+        for change in [0, 2, 3, 4, 5, 6, 7] {
             let mut candidate = server.clone();
             match change {
                 0 => candidate.host_trust = None,
@@ -210,6 +213,26 @@ mod tests {
         let restored: RemoteBinding =
             serde_json::from_str(&serde_json::to_string(&binding).unwrap()).unwrap();
         assert!(restored.matches(&server));
+    }
+    #[test]
+    fn approving_the_same_key_again_keeps_sessions_but_a_new_key_does_not() {
+        let server = server();
+        let binding = RemoteBinding::from_server(&server).unwrap();
+        let mut again = server.clone();
+        again.host_trust_version = uuid::Uuid::new_v4().to_string();
+        assert!(binding.matches(&again), "the same key approved once more");
+        let mut other_key = again.clone();
+        let fresh = super::tests::server();
+        other_key.host_trust = fresh.host_trust.clone();
+        assert!(!binding.matches(&other_key), "a different key ends them");
+        // Telnet has no key: there the approval version alone decides.
+        let mut telnet = server.clone();
+        telnet.terminal = "telnet".into();
+        telnet.host_trust = None;
+        let tb = RemoteBinding::from_server(&telnet).unwrap();
+        let mut moved = telnet.clone();
+        moved.host_trust_version = uuid::Uuid::new_v4().to_string();
+        assert!(!tb.matches(&moved));
     }
     #[test]
     fn a_switch_from_password_to_key_keeps_open_sessions_but_not_the_reverse() {
