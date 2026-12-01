@@ -9,7 +9,7 @@ use crate::bounded_command::{deadline, OutputWithin};
 use crate::models::{RemoteServer, RemoteServerStatus};
 use crate::ssh_auth;
 
-use crate::remote_servers::{now_iso, server_password};
+use crate::remote_servers::now_iso;
 
 pub(crate) fn ssh_command(
     srv: &RemoteServer,
@@ -47,7 +47,7 @@ pub(crate) fn ssh_invocation(
         cmd.args(["-p", &port, "--", &target, remote_cmd]);
         return Ok((cmd, None));
     }
-    let password = server_password(srv);
+    let password = crate::remote_servers::login_password(srv);
     if let Some(pw) = password {
         let pw_file = ssh_auth::write_password_file(&pw)?;
         let mut cmd = Command::new("sshpass");

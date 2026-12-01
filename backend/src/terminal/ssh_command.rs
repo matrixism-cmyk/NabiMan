@@ -38,7 +38,7 @@ pub(super) fn build_ssh_command(
             let pw = if skip {
                 None
             } else {
-                crate::remote_servers::server_password(&srv)
+                crate::remote_servers::login_password(&srv)
             };
             let binding = remote_access::RemoteBinding::from_server(&srv)?;
             let trust = crate::remote_host_trust::shell_options(&srv)?;

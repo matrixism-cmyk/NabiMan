@@ -61,6 +61,17 @@ pub fn find_server(id: &str) -> Result<Option<RemoteServer>, String> {
     Ok(load_servers()?.into_iter().find(|s| s.id == id))
 }
 
+/// The stored password to log in with. A server set to key login is reached
+/// with the key even while a password is still kept for it (root logins that
+/// were switched to keys only, say): offering that password would be refused
+/// and reported as "Permission denied".
+pub fn login_password(srv: &RemoteServer) -> Option<String> {
+    if srv.auth_method == "key" {
+        return None;
+    }
+    server_password(srv)
+}
+
 /// Decrypt the stored password of a server, if it has one.
 pub fn server_password(srv: &RemoteServer) -> Option<String> {
     if srv.password_enc.is_empty() {
@@ -188,3 +199,30 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 #[cfg(test)]
 #[path = "remote_servers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod login_password_tests {
+    use super::*;
+
+    fn server(method: &str) -> RemoteServer {
+        serde_json::from_value(serde_json::json!({
+            "id": "srv_t", "name": "t", "host": "192.0.2.1", "port": 22, "user": "root",
+            "auth_method": method, "password_enc": "", "status": "unknown", "last_checked": "",
+            "tags": [], "memo": "", "created_at": "",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_key_login_never_offers_the_kept_password() {
+        // Whatever is stored, key login answers None before anything is opened.
+        let mut srv = server("key");
+        srv.password_enc = "not-even-decryptable".into();
+        assert_eq!(login_password(&srv), None);
+    }
+
+    #[test]
+    fn a_password_login_without_a_password_has_none() {
+        assert_eq!(login_password(&server("password")), None);
+    }
+}
