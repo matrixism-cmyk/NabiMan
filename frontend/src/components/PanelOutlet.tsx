@@ -44,6 +44,7 @@ const AlertRulesPanel = lazy(() => import('./AlertRulesPanel'));
 const VhostPanel = lazy(() => import('./VhostPanel'));
 const IpBlockPanel = lazy(() => import('./IpBlockPanel'));
 const LicensePanel = lazy(() => import('./LicensePanel'));
+const UpdatePanel = lazy(() => import('./update/UpdatePanel'));
 const EnterpriseAuthPanel = lazy(() => import('./EnterpriseAuthPanel'));
 const MecDashboardPanel = lazy(() => import('./mec/MecDashboardPanel'));
 const MecNocPanel = lazy(() => import('./mec/MecNocPanel'));
@@ -125,6 +126,7 @@ function panelFor(activeTab: Tab, onNavigate: Props['onNavigate'], onEnterFocus:
     case 'vhost': return <VhostPanel />;
     case 'ipblock': return <IpBlockPanel />;
     case 'license': return <LicensePanel />;
+    case 'systemUpdate': return <UpdatePanel />;
     case 'enterpriseauth': return <EnterpriseAuthPanel />;
     case 'remote': return <RemoteWorkspace />;
     case 'mecNoc': return <MecNocPanel onNavigate={(tab) => onNavigate(tab as Tab)} onEnterFocus={onEnterFocus} />;

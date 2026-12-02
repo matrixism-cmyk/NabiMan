@@ -10,7 +10,7 @@ export type Tab =
   | 'mecDashboard' | 'mecNoc' | 'mecLive' | 'mecTenants' | 'mecNodes' | 'mecGpu' | 'mecFirewall'
   | 'mecStorage' | 'mecIngress' | 'mecJobs' | 'mecAudit' | 'mecHealth'
   | 'mecSettings' | 'mecDiscovery' | 'mecUsers' | 'mecRack'
-  | 'claudeChat' | 'claudeSettings' | 'appSettings';
+  | 'claudeChat' | 'claudeSettings' | 'appSettings' | 'systemUpdate';
 
 export type Category =
   | 'administration' | 'dashboard' | 'monitoring' | 'management' | 'security' | 'system' | 'remote' | 'mec' | 'claude';
@@ -69,6 +69,7 @@ export const categories: CatDef[] = [
     { key: 'cron', labelKey: 'tab.cron' },
     { key: 'files', labelKey: 'tab.files' },
     { key: 'license', labelKey: 'tab.license' },
+    { key: 'systemUpdate', labelKey: 'tab.systemUpdate' },
   ]},
   // One workspace: the server list, the terminal and the fleet summary used to
   // live in three different categories.

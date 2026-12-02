@@ -16,6 +16,7 @@ import FirstRunGuide from './components/firstrun/FirstRunGuide';
 import { takeStep, unavailableSteps, useFirstRun } from './components/firstrun/useFirstRun';
 import IdleWarning from './components/IdleWarning';
 import LicenseBanner from './components/LicenseBanner';
+import UpdateBadge from './components/update/UpdateBadge';
 import { useIdleLogout } from './shared/auth/useIdleLogout';
 import { useChromeHidden } from './shared/ui/useChromeHidden';
 import { useFocusMode } from './shared/ui/useFocusMode';
@@ -124,7 +125,7 @@ function App() {
     if (dnsAvailable === false) hidden.add('dns');
     if (!branding?.rack) hidden.add('mecRack');
     if (currentUser?.role === 'viewer' || currentUser?.role === 'operator') {
-      hidden.add('backup');
+      hidden.add('backup'); hidden.add('systemUpdate');
       hidden.add('audit');
       hidden.add('files');
       hidden.add('config');
@@ -255,6 +256,7 @@ function App() {
             </button>
           ))}
         </nav>
+        <UpdateBadge enabled={Boolean(full && currentUser.role === 'admin')} onOpen={() => navigateTo('system', 'systemUpdate')} />
         <HeaderMenu>
           <ThemeSelector compact />
           <LanguageSelector />
