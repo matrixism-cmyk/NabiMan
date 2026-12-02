@@ -1,0 +1,12 @@
+{
+  "data_format": 1,
+  "min_upgrade_from": "1.0.0",
+  "sqlite_schemas": {
+    "audit-forwarding.sqlite3": 1,
+    "claude-events.sqlite3": 1,
+    "mec.db": 1,
+    "server-facts.sqlite3": 1,
+    "topology.sqlite3": 1,
+    "usage.sqlite3": 1
+  }
+}
