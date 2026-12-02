@@ -9,6 +9,8 @@ jest.mock('./components/terminal/TerminalView', () => {
     return react.createElement('div', { 'data-testid': 'fake-terminal' });
   }) };
 });
+// 시스템 opens on the log viewer, which scrolls (jsdom cannot); the menu is what is tested here.
+jest.mock('./components/LogsPanel', () => ({ __esModule: true, default: () => null }));
 const savedWindow = { id: 'tw_saved', title: 'local', subtitle: 'local', target: { kind: 'local' },
   x: 20, y: 20, w: 640, h: 400, z: 11, minimized: true, maximized: false };
 let fetchMock: jest.SpyInstance;
@@ -56,3 +58,36 @@ test('direct signup URL displays the application form without terminal controls'
   expect(screen.getByLabelText('가입 아이디')).toBeInTheDocument();
   expect(document.querySelector('.term-taskbar')).toBeNull();
 });
+
+test('업데이트 (system update) is in the 시스템 menu and the header for a super administrator only', async () => {
+  const updateCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/system/update')).length;
+  const signInAs = (role: string, newer: boolean) => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const data = url.endsWith('/api/users/me') ? { username: role, role, memberships: [], scope_restricted: false }
+        : url.endsWith('/api/system/update') ? { latest: { version: 'v1.0.1', newer } }
+          : url.endsWith('/provider') ? { enabled: false } : false;
+      return { status: 200, ok: true, json: async () => ({ success: true, data }) } as Response;
+    });
+    sessionStorage.setItem('nabiman_token', 'test-session');
+    return renderApp();
+  };
+  const systemTabs = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '시스템' }));
+    await screen.findByRole('button', { name: '로그' });
+    return Array.from(document.querySelectorAll('.sidebar-btn')).map((b) => b.textContent);
+  };
+  for (const role of ['operator', 'viewer']) {
+    const { unmount } = signInAs(role, true);
+    expect(await systemTabs()).not.toContain('업데이트');
+    expect(document.querySelector('.update-badge')).toBeNull();
+    expect(updateCalls()).toBe(0);
+    unmount();
+    sessionStorage.clear();
+  }
+  signInAs('admin', true);
+  expect(await systemTabs()).toContain('업데이트');
+  fireEvent.click(await screen.findByRole('button', { name: '새 버전 v1.0.1' }));
+  await waitFor(() => expect(window.location.hash).toBe('#system/systemUpdate'));
+  expect(updateCalls()).toBeGreaterThan(0);
+}, 30_000); // three sign-ins, each rendering the whole shell

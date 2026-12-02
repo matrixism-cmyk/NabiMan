@@ -65,7 +65,7 @@ it('a packaged install shows the component row, the notes as text only, and the 
   expect(within(row).getByText('업데이트 있음')).toBeInTheDocument();
   expect(within(row).getByRole('button', { name: '지금 업데이트' })).toBeEnabled();
   expect(screen.getByText('패키지 설치')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('새 버전 v1.0.1이(가) 있습니다.');
+  expect(screen.getByRole('status')).toHaveTextContent('새 버전이 있습니다: v1.0.1');
   // The changelog: markdown as elements, anything that looks like HTML as its own characters.
   expect(screen.getByRole('heading', { level: 4, name: '수정' })).toBeInTheDocument();
   expect(screen.getByText('오래된 배포판').tagName).toBe('STRONG');
@@ -142,7 +142,7 @@ it('updating asks first, shows the stages, reconnects through the restart and th
   );
   fireEvent.click(screen.getByRole('button', { name: '지금 업데이트' }));
   await act(async () => {});
-  expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('v1.0.1(으)로 업데이트할까요?'));
+  expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('v1.0.1 버전으로 업데이트할까요?'));
   expect(apiPost).toHaveBeenCalledWith('/api/system/update/apply', { component: 'core', version: 'v1.0.1' });
   expect(screen.getByText(/v1\.0\.0 → v1\.0\.1 업데이트/)).toBeInTheDocument();
   expect(screen.getByText('요청: admin', { exact: false })).toBeInTheDocument();
@@ -161,7 +161,7 @@ it('updating asks first, shows the stages, reconnects through the restart and th
   // It answers again, as the new version.
   await tick();
   expect(screen.queryByText(/다시 연결하는 중/)).not.toBeInTheDocument();
-  expect(screen.getByText('v1.0.1(으)로 업데이트했습니다.')).toBeInTheDocument();
+  expect(screen.getByText('v1.0.1 버전으로 업데이트했습니다.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '새로 고침' })).toBeInTheDocument();
   expect(screen.getByRole('row', { name: /코어/ })).toHaveTextContent('최신');
   // And it stops asking.
@@ -193,7 +193,7 @@ it('rolling back asks first and is refused with the server reason when it cannot
   (apiPost as jest.Mock).mockResolvedValue({ success: false, message: 'Cannot roll back: helper', data: { blockers: [{ code: 'helper_unreachable', detail: 'x' }] } });
   fireEvent.click(screen.getByRole('button', { name: /이전 버전으로 되돌리기/ }));
   await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/system/update/rollback', {}));
-  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('v0.9.0(으)로 되돌릴까요?'));
+  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('v0.9.0 버전으로 되돌릴까요?'));
   expect(await screen.findByText('권한 도우미(nabiman-privileged-helper)가 실행 중이 아닙니다.')).toBeInTheDocument();
 });
 

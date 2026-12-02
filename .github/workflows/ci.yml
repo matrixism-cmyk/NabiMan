@@ -111,6 +111,14 @@ jobs:
           python3 scripts/release-index.py "v$version" --release-dir release --allow-missing-arch \
             --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
           cat release/release-index.json
+      # Unsigned (signing happens only in the release workflow): for trying a
+      # branch's package on a test host with install.sh --archive --insecure-skip-verify.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-x86_64-unsigned
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
 
   backend-dependencies:
     runs-on: ubuntu-latest

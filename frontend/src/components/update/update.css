@@ -27,10 +27,5 @@
 .update-versions { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; padding: 0; list-style: none; }
 .update-versions li { display: flex; align-items: center; gap: 6px; }
 .update-component-hint { display: block; font-size: 0.85em; color: var(--text-secondary); }
-.update-badge { display: inline-flex; align-items: center; margin-left: 8px; border: 1px solid var(--info); border-radius: 999px; background: color-mix(in srgb, var(--info) 14%, transparent); white-space: nowrap; }
-.update-badge button { border: 0; background: none; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; }
-.update-badge-open { padding: 3px 4px 3px 10px; }
-.update-badge-dismiss { padding: 3px 8px 3px 4px; }
-.update-badge button:hover { text-decoration: underline; }
 .status-badge.update-new { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); }
 .status-badge.update-unknown, .update-versions .status-badge:not(.up) { background: color-mix(in srgb, var(--text-secondary) 16%, transparent); color: var(--text-secondary); }
