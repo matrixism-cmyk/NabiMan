@@ -96,7 +96,7 @@ const t: T = {
   'services.loading': { ko: '서비스를 불러오는 중...', en: 'Loading services...', ja: 'サービスを読み込み中...' },
 
   // --- Updates ---
-  'updates.title': { ko: '시스템 업데이트', en: 'System Updates', ja: 'システムアップデート' },
+  'updates.title': { ko: 'OS 패키지 업데이트', en: 'OS package updates', ja: 'OSパッケージ更新' },
   'updates.checkAgain': { ko: '다시 확인', en: 'Check Again', ja: '再確認' },
   'updates.upgradeAll': { ko: '모두 업그레이드', en: 'Upgrade All', ja: '一括更新' },
   'updates.upToDate': { ko: '시스템이 최신 상태입니다.', en: 'System is up to date.', ja: 'システムは最新です。' },

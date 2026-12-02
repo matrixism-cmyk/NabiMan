@@ -3,8 +3,8 @@
 use actix_web::{http::StatusCode, web, HttpRequest, HttpResponse};
 use nabiman_server::privileged::{
     client::Client,
-    protocol::{Operation, State},
-    system_ops::valid_release_version,
+    protocol::{Operation, Outcome, State},
+    system_ops::{self, valid_release_version},
 };
 use serde::Deserialize;
 
@@ -47,16 +47,34 @@ pub(super) struct ApplyRequest {
     version: String,
 }
 
-/// Asks the helper for `operation` and records who asked. `Err` is the answer when nothing was started.
+/// Root mode: the API is root, so it runs the very command the helper would
+/// (`self_update_plan`: the same builder, the same checks on the version).
+pub(super) async fn launch_as_root(operation: Operation) -> Result<Outcome, HttpResponse> {
+    let ran = web::block(move || system_ops::self_update_plan(&operation, &system_ops::Tools::detect()).map(|plan| system_ops::execute(&plan))).await;
+    match ran {
+        Ok(Ok(outcome)) => Ok(outcome),
+        Ok(Err(why)) => Err(refused(StatusCode::CONFLICT, &format!("The updater cannot be started here: {why}"))),
+        Err(_) => Err(refused(StatusCode::INTERNAL_SERVER_ERROR, "The updater could not be started")),
+    }
+}
+
+/// Starts `operation` (through the helper in service mode, directly as root
+/// otherwise) and records who asked. `Err` is the answer when nothing was started.
 async fn start(req: &HttpRequest, updates: &Shared, client: &web::Data<Client>, action: &'static str, to: Option<String>, operation: Operation) -> Result<(), HttpResponse> {
     let actor = crate::auth::extract_username(req).ok_or_else(|| HttpResponse::Unauthorized().finish())?;
-    let outcome = crate::system_helper::call(req, client, operation).await?;
+    let outcome = if updates.service_mode {
+        crate::system_helper::call(req, client, operation).await?
+    } else if updates.is_root {
+        launch_as_root(operation).await?
+    } else {
+        return Err(refused(StatusCode::CONFLICT, "Cannot start the updater: the API is not root and has no privileged helper"));
+    };
     if outcome.state != State::CommandSucceeded {
         let why = outcome.output.trim();
         // systemd refuses a second unit of the same name: another run is active.
         let busy = why.contains("already exists") || why.contains("already loaded");
         return Err(refused(if busy { StatusCode::CONFLICT } else { StatusCode::BAD_GATEWAY },
-            &if busy { "An update is already running".to_string() } else { format!("The updater could not be started: {}", if why.is_empty() { "the helper did not run it" } else { why }) }));
+            &if busy { "An update is already running".to_string() } else { format!("The updater could not be started: {}", if why.is_empty() { "the command was not run" } else { why }) }));
     }
     let from = updates.installed.tag();
     crate::audit_change::note(req, crate::audit_change::Change::new("system_update", "core", action).field("version", Some(&from), to.as_deref()));

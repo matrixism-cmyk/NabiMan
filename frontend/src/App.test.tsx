@@ -59,7 +59,7 @@ test('direct signup URL displays the application form without terminal controls'
   expect(document.querySelector('.term-taskbar')).toBeNull();
 });
 
-test('업데이트 (system update) is in the 시스템 menu and the header for a super administrator only', async () => {
+test('나비맨 업데이트 is in the 시스템 menu and the header for a super administrator only', async () => {
   const updateCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/system/update')).length;
   const signInAs = (role: string, newer: boolean) => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
@@ -79,14 +79,14 @@ test('업데이트 (system update) is in the 시스템 menu and the header for a
   };
   for (const role of ['operator', 'viewer']) {
     const { unmount } = signInAs(role, true);
-    expect(await systemTabs()).not.toContain('업데이트');
+    expect(await systemTabs()).not.toContain('나비맨 업데이트');
     expect(document.querySelector('.update-badge')).toBeNull();
     expect(updateCalls()).toBe(0);
     unmount();
     sessionStorage.clear();
   }
   signInAs('admin', true);
-  expect(await systemTabs()).toContain('업데이트');
+  expect(await systemTabs()).toContain('나비맨 업데이트');
   fireEvent.click(await screen.findByRole('button', { name: '새 버전 v1.0.1' }));
   await waitFor(() => expect(window.location.hash).toBe('#system/systemUpdate'));
   expect(updateCalls()).toBeGreaterThan(0);

@@ -74,7 +74,7 @@ Cockpit은 일반 OS 세션 권한과 사용자가 올리는 관리 권한을 �
 
 서비스 제어에 더해 도우미가 고정된 시스템 작업 다섯 가지를 합니다: `firewall_status`, `firewall_add`(포트·범위·프로토콜·허용/거부, 모두 타입 값), `firewall_delete`(번호 1–10000), `package_refresh`, `package_upgrade`(전체 또는 영숫자로 시작하는 패키지 이름 하나). 승인은 서비스 정책과 별개인 root 소유 0600 `/etc/nabiman/privileged-system.json`(`firewall`, `package_upgrade`; 파일이 없으면 모두 거부)이며, 서비스 정책처럼 명령 직전에 다시 읽습니다. 프로그램은 root 소유의 고정 절대 경로만 찾고(`PATH` 안 씀) 환경을 비운 뒤 고정 argv로 `bounded_command::capture`(마감·프로세스 그룹 종료·출력 상한)로 실행합니다. 응답은 별도 `SystemReply`(출력 최대 24 KiB, 64 KiB 프레임)이고 요청은 여전히 4096바이트 상한입니다. 시스템 작업은 한 번에 하나, 별도 스레드에서 돌아 긴 업그레이드가 서비스 제어를 막지 않습니다. 기존 서비스 정책 형식·hash·원장은 바뀌지 않았습니다.
 
-1.0.1부터 나비맨 자신의 업데이트도 시스템 작업입니다: `self_update`(버전 하나, `vMAJOR.MINOR.PATCH` 꼴만)와 `self_rollback`. 승인은 같은 파일의 `"self_update": true`이고, 도우미는 `systemd-run --unit=nabiman-self-update … /usr/local/bin/nabiman-update --version <버전>`(또는 `--rollback`)을 별도 임시 unit으로 시작합니다. 주소나 옵션은 넘길 수 없습니다. 자세한 것은 [릴리스·설치·업데이트](../release/README.md#화면에서-업데이트).
+1.0.1부터 나비맨 자신의 업데이트도 시스템 작업입니다: `self_update`(버전 하나, `vMAJOR.MINOR.PATCH` 꼴만)와 `self_rollback`. 승인은 같은 파일의 `"self_update": true`이고, 도우미는 `systemd-run --unit=nabiman-self-update … /usr/local/bin/nabiman-update --version <버전>`(또는 `--rollback`)을 별도 임시 unit으로 시작합니다. 주소나 옵션은 넘길 수 없습니다. API가 root로 도는 root 모드에서는 도우미 없이 API가 같은 명령(같은 함수가 만든 것)을 직접 실행합니다. 자세한 것은 [릴리스·설치·업데이트](../release/README.md#화면에서-업데이트).
 
 모든 호출(거절 포함)은 원장 옆 `audit.jsonl`(root 0600)에 한 줄씩 남습니다: 커널 peer uid/pid, request id, actor, 타입 작업, 결정, 상태, 종료 코드. 시스템 작업은 감사 줄을 쓰지 못하면 실행하지 않습니다.
 

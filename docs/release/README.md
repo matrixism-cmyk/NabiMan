@@ -228,7 +228,7 @@ nabiman-update --list                  # 설치된 버전, current/previous 표�
 
 ## 화면에서 업데이트
 
-**시스템 → 업데이트**(최고관리자만 보입니다)에서 새 버전을 확인하고 설치합니다. 새 버전이 확인되면 화면 위쪽에 "새 버전 v1.x.y"가 나타납니다(버전마다 닫을 수 있음).
+**시스템 → 나비맨 업데이트**(최고관리자만 보입니다)에서 새 버전을 확인하고 설치합니다. 새 버전이 확인되면 화면 위쪽에 "새 버전 v1.x.y"가 나타납니다(버전마다 닫을 수 있음).
 
 - **확인**: 하루에 한 번, 그리고 "지금 확인"을 누를 때 `release-index.json`과 `.minisig`를 받습니다. 서명을 `/etc/nabiman/release.pub`로 확인한 다음에만 내용을 읽습니다. 서명이 틀리거나, 서명 뒤에 내용이 바뀌었거나, 다른 파일의 서명이거나, 형식(`schema`)을 모르거나, 설치된 버전보다 낮거나, 전에 확인한 색인보다 오래된 것(재사용)이면 받아들이지 않고 이유를 보여 줍니다. 설정은 [설정](../operations/configuration.md#업데이트)의 `update_*`.
 - **설치 형태**에 따라 화면이 다릅니다.
@@ -239,9 +239,11 @@ nabiman-update --list                  # 설치된 버전, current/previous 표�
   | 소스 빌드 설치 | 그 밖의, systemd가 도는 서버 | 단추 없음. 이유와 패키지 설치로 옮기는 방법(이 문서의 「고객 서버에 설치」) |
   | 개발 서버 | systemd가 없는 서버(이 개발 서버, 컨테이너) | "개발 서버: 직접 배포". 알림과 목록만 |
 
-- **설치**: "지금 업데이트"를 누르면 확인 창을 거쳐, API가 권한 도우미에 `self_update {version}` 작업 하나를 요청합니다. 도우미는 버전이 `vMAJOR.MINOR.PATCH` 꼴인지 확인하고 `systemd-run --unit=nabiman-self-update --collect … /usr/local/bin/nabiman-update --version <버전>`을 실행합니다(되돌리기는 `--rollback`). 별도의 임시 unit이므로 업데이트가 API와 도우미를 재시작해도 끝까지 돕니다. 요청에서 오는 값은 버전 하나뿐이고, 그 버전도 서명이 확인된 색인의 최신 버전과 같아야 합니다. 주소·옵션은 넘길 수 없습니다. 패키지의 서명은 `nabiman-update`가 다시 확인합니다.
-- **필요한 것**: 서비스 모드(`install.sh --mode service`: API는 `nabiman` 사용자, root 작업은 도우미)와 `/etc/nabiman/privileged-system.json`의 `"self_update": true`. 새로 서비스 모드로 설치하면 들어 있고, 이전에 설치한 서버에는 이 줄을 더한 뒤 `systemctl restart nabiman-privileged-helper`를 합니다. **API가 root로 도는 기본 설치(`--mode root`)에서는 화면에서 설치할 수 없습니다**(도우미를 쓰지 않으므로). 화면은 그 이유를 보여 주고, 업데이트는 서버에서 `sudo nabiman-update`로 합니다.
-  - `v1.0.0`의 도우미는 `self_update` 줄이 있는 정책 파일을 읽지 못합니다. `v1.0.0`으로 되돌리기 전에는 그 줄을 지웁니다.
+- **설치**: "지금 업데이트"를 누르면 확인 창을 거쳐 `systemd-run --unit=nabiman-self-update --collect … /usr/local/bin/nabiman-update --version <버전>`이 실행됩니다(되돌리기는 `--rollback`). 별도의 임시 unit이므로 업데이트가 API(와 도우미)를 재시작해도 끝까지 돌고, unit 이름이 하나라 실행 중에는 두 번째가 시작되지 않습니다. 요청에서 오는 값은 버전 하나뿐이고(`vMAJOR.MINOR.PATCH` 꼴만), 그 버전도 서명이 확인된 색인의 최신 버전과 같아야 합니다. 주소·옵션은 넘길 수 없습니다. 패키지의 서명은 `nabiman-update`가 다시 확인합니다.
+- **누가 실행하나**: 명령은 한 곳(`privileged::system_ops::self_update_plan`)에서 만들어 두 경로가 똑같은 것을 실행합니다.
+  - **root 모드**(기본 설치, `install.sh`): API가 이미 root이므로 그 명령을 직접 실행합니다. 따로 설정할 것이 없습니다.
+  - **서비스 모드**(`install.sh --mode service`: API는 `nabiman` 사용자): 권한 도우미에 `self_update {version}` 작업을 요청하고, 도우미가 실행합니다. API는 직접 실행하지 않습니다. `/etc/nabiman/privileged-system.json`에 `"self_update": true`가 있어야 합니다. 새로 서비스 모드로 설치하면 들어 있고, 이전에 설치한 서버에는 이 줄을 더한 뒤 `systemctl restart nabiman-privileged-helper`를 합니다. `v1.0.0`의 도우미는 이 줄이 있는 정책 파일을 읽지 못하므로, `v1.0.0`으로 되돌리기 전에는 지웁니다.
+  - 단추가 꺼지는 경우와 표시되는 이유: 서비스 모드인데 도우미가 돌지 않음, root도 아니고 도우미도 없음(root 모드 설정인데 일반 사용자로 실행), `systemd-run`이나 `/usr/local/bin/nabiman-update`가 없음. 그때는 서버에서 `sudo nabiman-update`를 씁니다.
 - **진행**: 단계(받기 → 서명 확인 → 데이터 백업 → 교체 → 재시작 → 정상 확인)를 보여 주고, 서버가 재시작하는 동안에는 "다시 연결하는 중"으로 기다렸다가 결과를 보여 줍니다. 새 버전이 정상으로 올라오지 않으면 `nabiman-update`가 스스로 이전 버전으로 되돌리고, 화면은 그 사실과 이유를 보여 줍니다.
 - **기록**: 누가 언제 어느 버전에서 어느 버전으로 올렸고 어떻게 끝났는지 감사 로그에 남고(요청과 결과 각각), 설정된 알림 채널로도 결과를 보냅니다. 화면의 "업데이트 기록"은 서버에서 직접 실행한 `nabiman-update`도 함께 보여 줍니다.
 

@@ -69,6 +69,21 @@ fn the_command_is_fixed_but_for_the_version() {
 }
 
 #[test]
+fn the_root_api_and_the_helper_build_the_same_command() {
+    // Root mode calls self_update_plan; the helper's dispatcher calls plan. One builder.
+    for operation in [update("v1.0.1"), Operation::SelfRollback {}] {
+        assert_eq!(system_ops::self_update_plan(&operation, &tools()), plan(&operation, &tools()), "{operation:?}");
+    }
+    // The same strict version, and nothing but the two update operations.
+    assert!(system_ops::self_update_plan(&update("v1.0.1 --base-url=http://evil.example"), &tools()).is_err());
+    assert!(system_ops::self_update_plan(&update("latest"), &tools()).is_err());
+    assert!(system_ops::self_update_plan(&Operation::PackageRefresh {}, &tools()).is_err());
+    assert!(system_ops::self_update_plan(&Operation::FirewallStatus {}, &tools()).is_err());
+    let none = Tools { firewall: None, packages: None, updater: None };
+    assert!(system_ops::self_update_plan(&update("v1.0.1"), &none).is_err());
+}
+
+#[test]
 fn it_needs_its_own_approval_from_the_api_uid() {
     let approved: SystemPolicy = serde_json::from_str(r#"{"api_uid":990,"self_update":true}"#).unwrap();
     assert!(approved.permits(990, &update("v1.0.1")) && approved.permits(990, &Operation::SelfRollback {}));

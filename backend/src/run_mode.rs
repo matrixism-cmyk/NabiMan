@@ -182,8 +182,7 @@ pub(crate) fn report_for(mode: RunMode) -> Report {
     let features = FEATURES.iter().map(|f| match (mode, f.key) {
         // Root mode has always refused service changes (crate::service_control).
         (RunMode::Root, "service_control") => FeatureState { key: f.key, status: Status::Unavailable, reason: "refused while the API runs as root; run_mode = service with the helper" },
-        // The web never runs the update itself: without the helper it is done on the server.
-        (RunMode::Root, "self_update") => FeatureState { key: f.key, status: Status::Unavailable, reason: "not from the web while the API runs as root; run nabiman-update on the server, or use run_mode = service with the helper" },
+        (RunMode::Root, "self_update") => FeatureState { key: f.key, status: Status::Available, reason: "the root API starts nabiman-update in its own unit, with the command the helper would run" },
         (RunMode::Root, _) => FeatureState { key: f.key, status: Status::Available, reason: "run directly by the root API" },
         _ => FeatureState { key: f.key, status: f.service, reason: f.reason },
     }).collect();

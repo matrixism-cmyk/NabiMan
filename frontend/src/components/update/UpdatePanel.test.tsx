@@ -100,7 +100,7 @@ it('the development server shows the notice and the list only', async () => {
   expect(screen.getByRole('button', { name: '지금 확인' })).toBeEnabled();
 });
 
-it('a packaged install without the helper keeps the button off and says what to do', async () => {
+it('a packaged install that is neither root nor has the helper keeps the button off and says what to do', async () => {
   answers(status({ install: { ...status().install, run_mode: 'root' }, apply: blocked('no_helper'), rollback: blocked('no_helper') }));
   await show();
   expect(screen.getByRole('button', { name: '지금 업데이트' })).toBeDisabled();

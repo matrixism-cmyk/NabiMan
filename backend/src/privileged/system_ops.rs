@@ -286,6 +286,16 @@ pub fn plan(operation: &Operation, tools: &Tools) -> Result<Plan, String> {
     }
 }
 
+/// The plan that starts NabiMan's own update or rollback, for whoever is
+/// root: the helper (service mode) and the API itself (root mode) both come
+/// here, so the command is the same in both.
+pub fn self_update_plan(operation: &Operation, tools: &Tools) -> Result<Plan, String> {
+    match operation {
+        Operation::SelfUpdate { .. } | Operation::SelfRollback {} => plan(operation, tools),
+        _ => Err("Not an update operation".into()),
+    }
+}
+
 /// How long the API waits for the reply: the plan's deadline and some.
 pub fn reply_timeout(operation: &Operation) -> Duration {
     let longest = match operation {

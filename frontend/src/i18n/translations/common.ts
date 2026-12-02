@@ -77,7 +77,7 @@ const t: T = {
   'tab.packages': { ko: '패키지', en: 'Packages', ja: 'パッケージ' },
   'tab.logs': { ko: '로그', en: 'Logs', ja: 'ログ' },
   'tab.cron': { ko: '크론', en: 'Cron', ja: 'Cron' },
-  'tab.updates': { ko: '시스템 업데이트', en: 'Updates', ja: 'アップデート' },
+  'tab.updates': { ko: 'OS 패키지 업데이트', en: 'OS package updates', ja: 'OSパッケージ更新' },
   'tab.diagnostics': { ko: '네트워크 진단', en: 'Diagnostics', ja: 'ネットワーク診断' },
   'tab.ssl': { ko: 'SSL 인증서', en: 'SSL Certificates', ja: 'SSL証明書' },
   'tab.charts': { ko: '리소스 차트', en: 'Charts', ja: 'チャート' },

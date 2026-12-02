@@ -1,9 +1,9 @@
 import type { Translations } from '../../shared/i18n';
 
-// 시스템 → 업데이트: NabiMan's own releases (not the OS packages of 관리 → 시스템 업데이트).
+// 시스템 → 나비맨 업데이트: NabiMan's own releases (not the OS packages of 관리 → OS 패키지 업데이트).
 const t: Translations = {
-  'tab.systemUpdate': { ko: '업데이트', en: 'Software update', ja: 'ソフトウェア更新' },
-  'update.title': { ko: '업데이트', en: 'Software update', ja: 'ソフトウェア更新' },
+  'tab.systemUpdate': { ko: '나비맨 업데이트', en: 'NabiMan update', ja: 'NabiMan 更新' },
+  'update.title': { ko: '나비맨 업데이트', en: 'NabiMan update', ja: 'NabiMan 更新' },
   'update.intro': {
     ko: '새 버전이 나오면 여기에서 확인하고 설치합니다. 서명이 확인된 릴리스만 표시하고 설치합니다.',
     en: 'New versions are shown and installed here. Only releases whose signature has been verified are shown or installed.',
@@ -69,7 +69,8 @@ const t: Translations = {
   'update.devNote': { ko: '이 서버는 개발 서버라서 빌드한 것을 직접 배포합니다. 새 버전 알림과 목록만 표시합니다.', en: 'This is a development server: builds are deployed to it directly. Only the notice and the list are shown.', ja: 'このサーバーは開発サーバーで、ビルドを直接デプロイします。新バージョンの通知と一覧だけを表示します。' },
   'update.blocker.source_install': { ko: '릴리스 패키지로 설치한 서버가 아닙니다.', en: 'This server was not installed from a release package.', ja: 'リリースパッケージでインストールしたサーバーではありません。' },
   'update.blocker.dev_install': { ko: '개발 서버: 직접 배포', en: 'Development server: deployed directly', ja: '開発サーバー: 直接デプロイ' },
-  'update.blocker.no_helper': { ko: '나비맨이 root로 직접 돌고 있어 권한 도우미를 쓰지 않습니다. 서버에서 sudo nabiman-update를 실행하거나, 서비스 모드(install.sh --mode service)로 옮기면 화면에서 업데이트할 수 있습니다.', en: 'NabiMan runs as root without the privileged helper. Run sudo nabiman-update on the server, or move to service mode (install.sh --mode service) to update from this screen.', ja: 'NabiMan が root で直接動作しており、特権ヘルパーを使っていません。サーバーで sudo nabiman-update を実行するか、サービスモード（install.sh --mode service）に移行すると画面から更新できます。' },
+  'update.blocker.no_helper': { ko: '나비맨이 root가 아닌 계정으로 돌고 있고 권한 도우미도 없어 화면에서 설치할 수 없습니다. 서버에서 sudo nabiman-update를 실행하거나, 서비스 모드(install.sh --mode service)로 설치하세요.', en: 'NabiMan is not running as root and has no privileged helper, so it cannot install from this screen. Run sudo nabiman-update on the server, or install in service mode (install.sh --mode service).', ja: 'NabiMan が root 以外のアカウントで動作しており、特権ヘルパーもないため、この画面からはインストールできません。サーバーで sudo nabiman-update を実行するか、サービスモード（install.sh --mode service）でインストールしてください。' },
+  'update.blocker.no_updater': { ko: '업데이트 프로그램(/usr/local/bin/nabiman-update)이나 systemd-run을 찾지 못했습니다. 서버에서 sudo nabiman-update를 실행해 보세요.', en: 'The updater (/usr/local/bin/nabiman-update) or systemd-run was not found. Try sudo nabiman-update on the server.', ja: '更新プログラム（/usr/local/bin/nabiman-update）または systemd-run が見つかりません。サーバーで sudo nabiman-update を実行してみてください。' },
   'update.blocker.helper_unreachable': { ko: '권한 도우미(nabiman-privileged-helper)가 실행 중이 아닙니다.', en: 'The privileged helper (nabiman-privileged-helper) is not running.', ja: '特権ヘルパー（nabiman-privileged-helper）が動作していません。' },
   'update.blocker.in_progress': { ko: '업데이트가 진행 중입니다.', en: 'An update is in progress.', ja: '更新が進行中です。' },
   'update.blocker.settings': { ko: '업데이트 설정이 올바르지 않습니다.', en: 'The update settings are not valid.', ja: '更新設定が正しくありません。' },

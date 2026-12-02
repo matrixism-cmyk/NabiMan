@@ -81,10 +81,15 @@ impl Updates {
             InstallMode::Dev => blockers.push(blocker("dev_install", "development server: deployed directly, not updated from here")),
         }
         if self.mode() == InstallMode::Packaged {
-            if !self.service_mode {
-                blockers.push(blocker("no_helper", "the API runs as root without the privileged helper (run_mode = root); run `sudo nabiman-update` on the server, or move to service mode"));
-            } else if !self.helper_socket.exists() {
-                blockers.push(blocker("helper_unreachable", format!("the privileged helper is not running ({})", self.helper_socket.display())));
+            if self.service_mode {
+                // Service mode: only through the helper.
+                if !self.helper_socket.exists() {
+                    blockers.push(blocker("helper_unreachable", format!("the privileged helper is not running ({})", self.helper_socket.display())));
+                }
+            } else if !self.is_root {
+                blockers.push(blocker("no_helper", "the API is not root and has no privileged helper (run_mode = root as an unprivileged user); run `sudo nabiman-update` on the server, or use service mode"));
+            } else if !self.updater_present {
+                blockers.push(blocker("no_updater", "/usr/bin/systemd-run or /usr/local/bin/nabiman-update was not found (root-owned, not writable by others); run `sudo nabiman-update` on the server"));
             }
         }
         if running {

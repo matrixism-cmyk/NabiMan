@@ -10,7 +10,7 @@ import { useUpdateStatus } from './useUpdateStatus';
 import { UpdateBlocker, UpdateComponent, UpdateStatus, shownTime } from './updateTypes';
 import './update.css';
 
-/** 시스템 → 업데이트: NabiMan's own version, the latest verified release, and installing it. */
+/** 시스템 → 나비맨 업데이트: NabiMan's own version, the latest verified release, and installing it. */
 export default function UpdatePanel() {
   const { t, lang } = useT();
   const watch = useUpdateStatus();

@@ -11,10 +11,12 @@
 //! - `POST /api/system/update/rollback`: back to the previous version.
 //! - `GET  /api/system/update/history`: finished runs.
 //!
-//! Super administrators only (`route_access`). The API never runs the
-//! update itself: it asks the root helper for one typed operation
-//! (`privileged::protocol::Operation::SelfUpdate`), which starts the
-//! installed `nabiman-update` in a transient systemd unit. Trust: an index
+//! Super administrators only (`route_access`). The update itself is the
+//! installed `nabiman-update`, started in a transient systemd unit of its
+//! own by one fixed command (`privileged::system_ops::self_update_plan`). In
+//! service mode the API asks the root helper for it as a typed operation
+//! (`privileged::protocol::Operation::SelfUpdate`) and never runs it; in
+//! root mode, where the API already is root, it runs that same command. Trust: an index
 //! is read only after its minisign signature verifies with the installed
 //! release key (`index::accept`), and `nabiman-update` verifies the package
 //! again, with the same key, before it switches.
@@ -64,6 +66,10 @@ pub(crate) struct Updates {
     detected: Detected,
     /// The API is the unprivileged service user, with the root helper beside it.
     service_mode: bool,
+    /// Root mode: the API is root itself (it starts the updater directly) and
+    /// `systemd-run` and the installed `nabiman-update` are there to start.
+    is_root: bool,
+    updater_present: bool,
     helper_socket: PathBuf,
     store: Store,
     lib: PathBuf,
@@ -81,6 +87,8 @@ impl Updates {
     fn new(settings: Result<Settings, String>, detected: Detected, service_mode: bool, data_dir: &std::path::Path) -> Self {
         let mut updates = Self {
             settings, detected, service_mode,
+            is_root: unsafe { libc::geteuid() } == 0,
+            updater_present: nabiman_server::privileged::system_ops::Tools::detect().updater.is_some(),
             helper_socket: PathBuf::from(crate::install_config::values::text_in(&env, "NABIMAN_HELPER_SOCKET").unwrap_or_else(|| "/run/nabiman-helper/control.sock".into())),
             store: check::store_in(data_dir),
             lib: PathBuf::from("/usr/local/lib/nabiman"),

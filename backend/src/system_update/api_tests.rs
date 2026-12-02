@@ -35,6 +35,8 @@ impl Fixture {
         ];
         let settings = settings::settings_in(&|name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone()));
         let mut updates = Updates::new(settings, Detected { mode, reason: "forced", version_dir: None }, service_mode, &self.dir.join("data"));
+        // As the tests run: not root, nothing to start. Tests say otherwise where it matters.
+        (updates.is_root, updates.updater_present) = (false, false);
         updates.lib = self.dir.join("lib");
         updates.helper_socket = self.dir.join("helper.sock");
         updates
@@ -153,6 +155,55 @@ async fn each_kind_of_install_is_told_what_it_can_do() {
         assert_eq!(body(refused).await["data"]["blockers"][0]["code"], code);
         let rollback = test::call_service(&app, test::TestRequest::post().uri("/api/system/update/rollback").to_request()).await;
         assert_eq!(rollback.status(), 409);
+    }
+}
+
+#[actix_web::test]
+async fn root_mode_starts_the_updater_itself_and_says_when_it_cannot() {
+    let fixture = Fixture::new();
+    let state = |is_root: bool, updater_present: bool| {
+        let mut updates = fixture.updates(InstallMode::Packaged, false);
+        (updates.is_root, updates.updater_present) = (is_root, updater_present);
+        fixture.publish(&updates, &newer());
+        let status = updates.status();
+        (status.apply.available, status.apply.blockers.iter().map(|b| b.code).collect::<Vec<_>>(), status.rollback.blockers.iter().map(|b| b.code).collect::<Vec<_>>())
+    };
+    // The default install: the API is root and the updater is installed. No helper needed.
+    assert_eq!(state(true, true), (true, vec![], vec!["no_previous"]));
+    // Root, but systemd-run or nabiman-update is missing: said so, for update and rollback alike.
+    assert_eq!(state(true, false), (false, vec!["no_updater"], vec!["no_updater", "no_previous"]));
+    // Not root and no helper: still refused, whatever is installed.
+    assert_eq!(state(false, true).1, ["no_helper"]);
+    assert_eq!(state(false, false).1, ["no_helper"]);
+    // Service mode never starts it itself, even as root with the updater there: the helper or nothing.
+    let mut service = fixture.updates(InstallMode::Packaged, true);
+    (service.is_root, service.updater_present) = (true, true);
+    fixture.publish(&service, &newer());
+    assert_eq!(service.status().apply.blockers[0].code, "helper_unreachable");
+    // A non-root API asked anyway (a stale page): refused before anything runs.
+    let app = app!(fixture.updates(InstallMode::Packaged, false), fixture.dir);
+    let post = test::TestRequest::post().uri("/api/system/update/apply").set_json(serde_json::json!({ "component": "core", "version": newer() })).to_request();
+    let refused = test::call_service(&app, post).await;
+    assert_eq!(refused.status(), 409);
+    assert_eq!(body(refused).await["data"]["blockers"][0]["code"], "no_helper");
+}
+
+#[actix_web::test]
+async fn the_direct_launch_runs_the_helper_s_command_or_nothing() {
+    use nabiman_server::privileged::{protocol::Operation, system_ops};
+    // What root mode runs is what the helper's dispatcher builds, argument for argument.
+    let tools = system_ops::Tools { firewall: None, packages: None, updater: Some((PathBuf::from("/usr/bin/systemd-run"), PathBuf::from("/usr/local/bin/nabiman-update"))) };
+    for operation in [Operation::SelfUpdate { version: "v1.0.1".into() }, Operation::SelfRollback {}] {
+        let (direct, helper) = (system_ops::self_update_plan(&operation, &tools).unwrap(), system_ops::plan(&operation, &tools).unwrap());
+        assert_eq!(direct, helper);
+        assert_eq!(direct.steps[0].args[0], "--unit=nabiman-self-update");
+    }
+    // On this machine (no root-owned updater at the fixed paths, or a bad version): a refusal, and no process.
+    for operation in [Operation::SelfUpdate { version: "v1.0.1; id".into() }, Operation::SelfUpdate { version: "--rollback".into() }] {
+        assert_eq!(api::launch_as_root(operation).await.unwrap_err().status(), 409);
+    }
+    if system_ops::Tools::detect().updater.is_none() {
+        assert_eq!(api::launch_as_root(Operation::SelfRollback {}).await.unwrap_err().status(), 409);
     }
 }
 

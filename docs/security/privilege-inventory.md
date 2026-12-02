@@ -114,7 +114,11 @@ package install/remove, `/api/vhost` writes, `/api/config/*` writes,
   `nabiman-update` reads a mirror only from root's `/etc/nabiman` and
   verifies the package with `/etc/nabiman/release.pub` itself. The API
   additionally only asks for the version of a release index it has verified
-  (`backend/src/system_update/`). Root mode: not available from the web.
+  (`backend/src/system_update/`). Root mode (the API is root already): the
+  API runs that same command itself, built by the same function
+  (`system_ops::self_update_plan`), with the same blockers and audit records;
+  it gains nothing it did not have. An API that is neither root nor has the
+  helper is refused.
 - Audit: `/var/lib/nabiman-helper/audit.jsonl` (root 0600), one line per call —
   peer uid/pid, request id, actor, the typed operation, decision
   (`peer_rejected`, `invalid`, `expired`, `denied`, `dispatched`, `completed`,

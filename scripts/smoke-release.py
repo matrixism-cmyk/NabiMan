@@ -62,7 +62,11 @@ def run(archive: Path) -> None:
             "NABIMAN_PORT": str(port),
             "NABIMAN_PASSWORD": password,
         })
-        process = subprocess.Popen([str(binary)], env=env,
+        # From its own empty folder: started in the checkout, the server would
+        # find ./data/mec.db there and move it (the legacy MEC database migration).
+        work = base / "cwd"
+        work.mkdir()
+        process = subprocess.Popen([str(binary)], env=env, cwd=work,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         try:
             origin = f"http://127.0.0.1:{port}"
