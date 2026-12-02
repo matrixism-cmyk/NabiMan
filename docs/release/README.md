@@ -77,7 +77,7 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
 
 - `scripts/build-release-binaries.sh`: 호스트의 rustup 툴체인과 cargo 캐시를 컨테이너에 넘겨 `backend/target/glibc228/release/`에 빌드합니다. 이미지는 digest로 고정되어 있습니다.
 - `scripts/check-release-compat.sh 패키지.tar.gz`: 세 실행 파일이 요구하는 glibc 기호 버전이 2.28 이하인지 보고(`objdump -T`), Rocky Linux 8과 Ubuntu 22.04 컨테이너 안에서 패키지의 서버를 실제로 띄워 `GET /healthz`와 웹 화면이 답하는지 확인합니다. 하나라도 안 되면 릴리스가 실패합니다.
-- 브랜치 CI(`release-package` job)가 같은 두 스크립트로 x86_64 패키지를 만들고 확인합니다. 릴리스 워크플로는 두 아키텍처 모두에서 돌립니다.
+- 브랜치 CI(`release-package` job)가 같은 두 스크립트로 x86_64 패키지를 만들고 확인합니다. 릴리스 워크플로는 두 아키텍처 모두에서 돌립니다. 이 job은 만든 패키지를 `package-x86_64-unsigned` 산출물로 7일 동안 남깁니다. 서명이 없으므로 시험 서버에서만 `install.sh --archive nabiman-linux-x86_64.tar.gz --insecure-skip-verify`로 씁니다.
 
 `v1.0.0`은 러너(Ubuntu 24.04)에서 바로 빌드해 glibc 2.38이 필요했고, Ubuntu 22.04와 RHEL/Rocky 8·9에서 실행되지 않았습니다.
 
