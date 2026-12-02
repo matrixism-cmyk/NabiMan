@@ -197,6 +197,22 @@ MEC 메뉴의 "서버실 랙" 화면입니다. 두 설정이 모두 없으면 �
 - 편집을 시작한 뒤 다른 사람(또는 다른 도구)이 새 버전을 올렸으면 저장하지 않고 그 버전을 알려 줍니다(409). 링크를 바꾸지 못하면 새로 만든 파일을 지우고 실패로 답합니다.
 - NabiMan을 실행하는 계정이 그 폴더에 쓸 수 있어야 합니다. 쓸 수 없으면 화면에 이유가 나오고 아무것도 바뀌지 않습니다. 저장은 감사 기록에 남습니다(장비 id와 옮기기 전·후 위치).
 
+### 업데이트
+
+**시스템 → 업데이트** 화면과 `nabiman-update`가 쓰는 설정입니다. 동작은 [릴리스·설치·업데이트](../release/README.md#화면에서-업데이트)에 있습니다.
+
+| 파일 키 | 환경 변수 | 기본값 | 하는 일 |
+|---|---|---|---|
+| `update_check` | `NABIMAN_UPDATE_CHECK` | 켜짐 | 하루에 한 번 새 릴리스가 있는지 확인합니다. `off`(또는 `false`, `0`, `no`)면 스스로 확인하지 않고, 화면의 "지금 확인"만 동작합니다. 확인할 때 보내는 것은 `release-index.json`과 그 서명을 받는 GET 요청 둘뿐이고, 요청에는 제품 이름과 버전(`User-Agent: NabiMan/1.0.1`) 말고는 아무것도 넣지 않습니다 |
+| `update_base_url` | `NABIMAN_UPDATE_BASE_URL` | `https://github.com/<update_repo>/releases` | 사내 미러. GitHub 릴리스와 같은 구조여야 합니다: `<주소>/latest/download/release-index.json`(+`.minisig`), `<주소>/download/<버전>/nabiman-linux-<아키텍처>.tar.gz`(+`.minisig`). `https://`만 받습니다(`http://`는 `127.0.0.1`·`localhost`일 때만, 시험용). 서명은 미러를 써도 그대로 확인합니다. `nabiman-update`도 이 값을 `/etc/nabiman/nabiman.env`(또는 `nabiman.toml`)에서 읽습니다 |
+| `update_repo` | `NABIMAN_UPDATE_REPO` | `matrixism-cmyk/NabiMan` | 릴리스를 받는 GitHub 저장소(`소유자/이름`) |
+| `update_snapshot_keep` | `NABIMAN_UPDATE_SNAPSHOT_KEEP` | `2` | 업데이트 직전에 만드는 데이터 스냅숏을 몇 개 남길지. `0`이면 만들지 않습니다. `nabiman-update`가 `/etc/nabiman/nabiman.env`에서 읽습니다(서버 프로그램은 쓰지 않음) |
+| `update_public_key_file` | `NABIMAN_UPDATE_PUBLIC_KEY_FILE` | 없음 | 릴리스 색인의 서명을 확인할 minisign 공개 키 파일. 시험용입니다. 없으면 `/etc/nabiman/release.pub`(install.sh가 설치), 그 파일도 없고 패키지 설치가 아니면 프로그램에 들어 있는 키를 씁니다. 패키지(`nabiman-update`)의 서명 확인에는 영향을 주지 않습니다 |
+| `update_install_mode` | `NABIMAN_UPDATE_INSTALL_MODE` | 자동 판별 | 설치 형태를 `packaged`·`source`·`dev` 중 하나로 고정합니다. 시험용입니다 |
+| `update_state_dir` | `NABIMAN_UPDATE_STATE_DIR` | `/var/lib/nabiman-update` | `nabiman-update`가 진행 상태(`state.json`)와 기록(`history.jsonl`)을 쓰는 곳. 서버는 읽기만 합니다. 시험용입니다 |
+
+자동 업데이트(`update_auto`)와 채널(`update_channel`)은 아직 없습니다. 업데이트는 최고관리자가 화면에서 누르거나 서버에서 `nabiman-update`를 실행할 때만 설치됩니다.
+
 ## 새로 설치한 서버에서 달라지는 점
 
 예전 빌드는 이 서버의 값을 기본으로 가졌습니다. 새 빌드를 새 서버에 설치하면:

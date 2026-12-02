@@ -372,7 +372,7 @@ if [ "$MODE" = service ]; then
     if [ ! -e "$CONFIG_DIR/privileged-system.json" ]; then
         # The same reach root mode had for these two; set either to false to withdraw it.
         install -m 600 /dev/null "$CONFIG_DIR/privileged-system.json"
-        printf '{\n  "api_uid": %s,\n  "firewall": true,\n  "package_upgrade": true\n}\n' "$API_UID" > "$CONFIG_DIR/privileged-system.json"
+        printf '{\n  "api_uid": %s,\n  "firewall": true,\n  "package_upgrade": true,\n  "self_update": true\n}\n' "$API_UID" > "$CONFIG_DIR/privileged-system.json"
     fi
     install -m 644 "$LIB_DIR/current/packaging/nabiman-privileged-helper.service" /etc/systemd/system/nabiman-privileged-helper.service
     install -d -m 755 /etc/systemd/system/nabiman-privileged-helper.service.d

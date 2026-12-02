@@ -23,6 +23,9 @@ COPY backend/build.rs ./build.rs
 COPY backend/src ./src
 # The orchestration guide is built into the binary (include_str!).
 COPY docs/orchestration/guide-ko.md /app/docs/orchestration/guide-ko.md
+# So are the release signing key and the release metadata (system_update).
+COPY docs/release/nabiman-release.pub /app/docs/release/nabiman-release.pub
+COPY packaging/release-meta.json /app/packaging/release-meta.json
 # The image has no .git, so build.rs takes the commit from here:
 #   docker build --build-arg NABIMAN_GIT_COMMIT=$(git rev-parse HEAD) .
 # Left empty, the server reports git_commit "unknown".

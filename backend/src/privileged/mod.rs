@@ -1,5 +1,5 @@
 //! Linux-only, typed local service control and a short list of typed system
-//! operations (firewall rules, package upgrades). No arbitrary program or shell protocol.
+//! operations (firewall rules, package upgrades, NabiMan's own update). No arbitrary program or shell protocol.
 pub mod client;
 mod connect;
 mod executor;
@@ -20,3 +20,6 @@ mod identity_tests;
 
 #[cfg(test)]
 mod system_tests;
+
+#[cfg(test)]
+mod self_update_tests;

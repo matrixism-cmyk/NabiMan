@@ -88,6 +88,14 @@ pub(crate) const KNOWN: &[&str] = &[
     // The server-room rack page
     "NABIMAN_RACK_LAYOUT_FILE",
     "NABIMAN_RACK_PROMETHEUS_URL",
+    // NabiMan's own updates (system_update; SNAPSHOT_KEEP is read by nabiman-update)
+    "NABIMAN_UPDATE_CHECK",
+    "NABIMAN_UPDATE_BASE_URL",
+    "NABIMAN_UPDATE_REPO",
+    "NABIMAN_UPDATE_SNAPSHOT_KEEP",
+    "NABIMAN_UPDATE_PUBLIC_KEY_FILE",
+    "NABIMAN_UPDATE_INSTALL_MODE",
+    "NABIMAN_UPDATE_STATE_DIR",
 ];
 
 /// Names in the code that are not settings: build stamps, test switches,

@@ -43,6 +43,11 @@ pub enum Operation {
     PackageRefresh {},
     /// Upgrade every package, or the one named, from the configured repositories.
     PackageUpgrade { package: Option<String> },
+    /// Install the signed NabiMan release `version` (`vMAJOR.MINOR.PATCH`) with
+    /// `nabiman-update`, started as a transient unit of its own. No URL, no option.
+    SelfUpdate { version: String },
+    /// Back to the previous installed NabiMan version (`nabiman-update --rollback`).
+    SelfRollback {},
 }
 pub use super::system_ops::{Outcome, Protocol, SystemReply, Verdict};
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -5,6 +5,7 @@
 #   nabiman-update [--version vX.Y.Z | --archive FILE [--signature FILE]]
 #                  [--base-url URL] [--keep N] [--no-restart] [--allow-downgrade]
 #                  [--health-url URL] [--health-timeout SECONDS]
+#                  [--no-snapshot] [--snapshot-keep N]
 #   nabiman-update --rollback     back to the previous version (restart + check)
 #   nabiman-update --list         installed versions
 #
@@ -16,7 +17,16 @@
 #     management-recovery.py, nabiman-update  -> current/...
 #   /usr/local/share/nabiman/static          -> current/static
 #   /etc/nabiman/release.pub                 release signing key (from install.sh)
-#   /var/lib/nabiman                         data: never touched here
+#   /var/lib/nabiman                         data: read for the snapshot, never changed
+#   /var/lib/nabiman-update/                 this tool's own (root, 0755):
+#     state.json     where the running (or last) update is: download, verify, backup,
+#                    switch, restart, health, then done / rolled_back / failed
+#     history.jsonl  one line per finished run (the last 50)
+#     lock           held while an update or rollback runs: one at a time
+#     snapshots/pre-<version>-<time>/   the data before each update (0700; the
+#                    newest --snapshot-keep, default 2), made by the running
+#                    version's `nabiman-recovery snapshot` (consistent database
+#                    copies, no caches, no secret.key). --no-snapshot skips it.
 #
 # Trust: a download is checked with the verify-release.py of the version that is
 # running now and the key in /etc/nabiman/release.pub, never with code or keys
@@ -24,7 +34,12 @@
 #
 # Environment (tests, unusual hosts): NABIMAN_PREFIX (default empty: "/"),
 # NABIMAN_REPO, NABIMAN_RELEASE_BASE, NABIMAN_SERVICE (default nabiman),
-# NABIMAN_RESTART_CMD (default: systemctl restart $NABIMAN_SERVICE).
+# NABIMAN_RESTART_CMD (default: systemctl restart $NABIMAN_SERVICE),
+# NABIMAN_UPDATE_STATE_DIR (default /var/lib/nabiman-update).
+# Read from /etc/nabiman/nabiman.env: NABIMAN_PORT, NABIMAN_LISTEN, NABIMAN_DATA_DIR,
+# NABIMAN_MEC_DB, NABIMAN_UPDATE_SNAPSHOT_KEEP (0: no snapshots), NABIMAN_UPDATE_REPO and
+# NABIMAN_UPDATE_BASE_URL (a mirror laid out like GitHub's releases: <url>/latest/download/
+# and <url>/download/<version>/; also `update_base_url` in /etc/nabiman/nabiman.toml).
 set -euo pipefail
 
 PREFIX=${NABIMAN_PREFIX:-}
@@ -32,17 +47,72 @@ LIB=$PREFIX/usr/local/lib/nabiman
 BIN=$PREFIX/usr/local/bin
 SHARE=$PREFIX/usr/local/share/nabiman
 CONF=$PREFIX/etc/nabiman
-REPO=${NABIMAN_REPO:-matrixism-cmyk/NabiMan}
+REPO=${NABIMAN_REPO:-}
+STATE_DIR=${NABIMAN_UPDATE_STATE_DIR:-$PREFIX/var/lib/nabiman-update}
 SERVICE=${NABIMAN_SERVICE:-nabiman}
 RESTART_CMD=${NABIMAN_RESTART_CMD:-}
 LINKED=(nabiman-server nabiman-privileged-helper nabiman-recovery management-recovery.py)
 
 ACTION=update; VERSION=latest; BASE_URL=${NABIMAN_RELEASE_BASE:-}; ARCHIVE=""; SIGNATURE=""
 KEEP=3; RESTART=1; DOWNGRADE=0; SKIP_VERIFY=0; HEALTH_URL=""; HEALTH_TIMEOUT=60; FROM_DIR=""
+SNAPSHOT=1; SNAPSHOT_KEEP=""
+# The run being recorded (see stage): empty until begin_run.
+RUN_ACTION=""; RUN_FROM=""; RUN_TO=""; RUN_STARTED=""; RUN_STAGES=""; RUN_SNAPSHOT=""; RUN_ENDED=""
 
 say() { printf 'nabiman-update: %s\n' "$*"; }
-die() { printf 'nabiman-update: %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+die() { printf 'nabiman-update: %s\n' "$*" >&2; finish failed "$*"; exit 1; }
+usage() { sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# A setting from /etc/nabiman/nabiman.env (the last line wins; quotes dropped),
+# or from the flat `key = "value"` lines of /etc/nabiman/nabiman.toml.
+setting() {
+    [ -f "$CONF/nabiman.env" ] || return 0
+    sed -n "s/^$1=//p" "$CONF/nabiman.env" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+toml_setting() {
+    [ -f "$CONF/nabiman.toml" ] || return 0
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*$/\1/p" "$CONF/nabiman.toml" | tail -n1
+}
+
+# Records where the run is: state.json is replaced atomically at every stage,
+# and a run's end is also appended to history.jsonl. The update screen reads both.
+stage() { # stage [error]
+    [ -n "$RUN_ACTION" ] || return 0
+    local at
+    at=$(now)
+    RUN_STAGES="$RUN_STAGES$1=$at "
+    python3 - "$STATE_DIR" "$RUN_ACTION" "$1" "$RUN_FROM" "$RUN_TO" "$RUN_STARTED" "$at" "${2:-}" "$$" "$RUN_SNAPSHOT" "$RUN_STAGES" <<'PYSTATE' || say "could not record stage $1 in $STATE_DIR"
+import json, os, sys
+directory, action, stage, old, new, started, at, error, pid, snapshot, stages = sys.argv[1:12]
+state = {'schema': 1, 'action': action, 'stage': stage, 'from': old or None, 'to': new or None,
+         'started_at': started, 'updated_at': at, 'error': error[:2000] or None, 'pid': int(pid),
+         'snapshot': snapshot or None, 'stages': [dict(zip(('stage', 'at'), s.split('=', 1))) for s in stages.split()]}
+def replace(path, text):
+    tmp = '%s.%d.tmp' % (path, os.getpid())
+    with open(tmp, 'w') as f:
+        f.write(text); f.flush(); os.fsync(f.fileno())
+    os.chmod(tmp, 0o644); os.replace(tmp, path)
+replace(os.path.join(directory, 'state.json'), json.dumps(state) + '\n')
+if stage in ('done', 'rolled_back', 'failed'):
+    path = os.path.join(directory, 'history.jsonl')
+    lines = open(path).read().splitlines()[-49:] if os.path.exists(path) else []
+    replace(path, '\n'.join(lines + [json.dumps(state)]) + '\n')
+PYSTATE
+}
+finish() { # done|rolled_back|failed [error]: the run's end, recorded once
+    [ -n "$RUN_ACTION" ] && [ -z "$RUN_ENDED" ] || return 0
+    RUN_ENDED=1
+    stage "$1" "${2:-}"
+}
+# One update or rollback at a time; from here on every stage is recorded.
+begin_run() { # action target
+    command -v flock >/dev/null || die "flock (util-linux) is required"
+    mkdir -p "$STATE_DIR"; chmod 755 "$STATE_DIR"
+    exec 9>>"$STATE_DIR/lock"
+    flock -n 9 || die "another update or rollback is running (lock: $STATE_DIR/lock)"
+    RUN_ACTION=$1; RUN_TO=$2; RUN_FROM=$(current_version || true); RUN_STARTED=$(now)
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -56,6 +126,8 @@ while [ $# -gt 0 ]; do
         --insecure-skip-verify) SKIP_VERIFY=1; shift ;;
         --health-url) HEALTH_URL=${2:?}; shift 2 ;;
         --health-timeout) HEALTH_TIMEOUT=${2:?}; shift 2 ;;
+        --no-snapshot) SNAPSHOT=0; shift ;;
+        --snapshot-keep) SNAPSHOT_KEEP=${2:?}; shift 2 ;;
         --rollback) ACTION=rollback; shift ;;
         --list) ACTION=list; shift ;;
         # install.sh: place a package it has already verified and extracted.
@@ -66,6 +138,11 @@ while [ $# -gt 0 ]; do
 done
 case "$KEEP" in ''|*[!0-9]*) die "--keep must be a number" ;; esac
 [ "$KEEP" -ge 2 ] || die "--keep must be at least 2 (current and previous)"
+[ -n "$SNAPSHOT_KEEP" ] || SNAPSHOT_KEEP=$(setting NABIMAN_UPDATE_SNAPSHOT_KEEP)
+SNAPSHOT_KEEP=${SNAPSHOT_KEEP:-2}
+case "$SNAPSHOT_KEEP" in *[!0-9]*) die "--snapshot-keep (NABIMAN_UPDATE_SNAPSHOT_KEEP) must be a number" ;; esac
+[ -n "$REPO" ] || REPO=$(setting NABIMAN_UPDATE_REPO)
+REPO=${REPO:-matrixism-cmyk/NabiMan}
 
 valid_version() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$ ]]; }
 current_version() { [ -L "$LIB/current" ] && basename "$(readlink "$LIB/current")"; }
@@ -167,7 +244,7 @@ check_running() {
     return 1
 }
 
-restart() {
+restart() { # (called with 9>&-: what it starts must not inherit the lock)
     if [ -n "$RESTART_CMD" ]; then bash -c "$RESTART_CMD"; return; fi
     if systemctl is-enabled --quiet nabiman-privileged-helper 2>/dev/null; then systemctl restart nabiman-privileged-helper; fi
     systemctl restart "$SERVICE"
@@ -188,25 +265,57 @@ prune() {
 
 # Switch, restart, check; on failure switch back, restart, check again.
 activate() {
-    local version=$1 before prev_before
+    local version=$1 before prev_before why
     before=$(current_version || true); prev_before=$(previous_version || true)
+    stage switch
     switch_to "$version"
     say "switched to $version${before:+ (was $before)}"
     [ "$RESTART" -eq 1 ] || { say "not restarted (--no-restart): run 'systemctl restart $SERVICE'"; return 0; }
-    restart
+    stage restart
+    restart 9>&-
+    stage health
     if check_running "$version"; then say "$version is up and answering"; return 0; fi
-    say "$version did not come up healthy within ${HEALTH_TIMEOUT}s"
-    [ -n "$before" ] || die "nothing to roll back to"
+    why="$version did not come up healthy within ${HEALTH_TIMEOUT}s"
+    say "$why"
+    [ -n "$before" ] || die "$why; nothing to roll back to"
     switch_to "$before"
     # previous must not become the version that just failed.
     if [ -n "$prev_before" ]; then relink "$LIB/previous" "$prev_before"; else rm -f "$LIB/previous"; fi
-    restart
-    if check_running "$before"; then die "rolled back to $before (it answers); $version stays installed for inspection"; fi
-    die "rolled back to $before, but it does not answer either: check 'journalctl -u $SERVICE'"
+    restart 9>&-
+    if check_running "$before"; then
+        finish rolled_back "$why; rolled back to $before, which answers ($version stays installed for inspection)"
+        printf 'nabiman-update: rolled back to %s (it answers); %s stays installed for inspection\n' "$before" "$version" >&2
+        exit 1
+    fi
+    die "$why; rolled back to $before, but it does not answer either: check 'journalctl -u $SERVICE'"
+}
+
+# A consistent copy of the data directory before the switch, so a version that
+# changed the data can be undone with it (nabiman-recovery restore-state).
+snapshot_data() { # new-version
+    if [ "$SNAPSHOT" -eq 0 ] || [ "$SNAPSHOT_KEEP" -eq 0 ]; then say "no data snapshot (--no-snapshot or NABIMAN_UPDATE_SNAPSHOT_KEEP=0)"; return 0; fi
+    local data tool dest mec old
+    data=$(setting NABIMAN_DATA_DIR); data=${data:-$PREFIX/var/lib/nabiman}
+    [ -d "$data" ] || { say "no data directory yet ($data): nothing to snapshot"; return 0; }
+    tool="$LIB/current/nabiman-recovery"
+    [ -x "$tool" ] || die "the running version has no nabiman-recovery: cannot snapshot the data (--no-snapshot goes on without)"
+    dest="$STATE_DIR/snapshots/pre-$1-$(date -u +%Y%m%dT%H%M%SZ)"
+    (umask 077; mkdir -p "$dest")
+    chmod 700 "$STATE_DIR/snapshots"
+    mec=$(setting NABIMAN_MEC_DB)
+    (umask 077; "$tool" snapshot "$data" "$dest" ${mec:+--mec-db "$mec"} >/dev/null 9>&-) \
+        || die "the data snapshot failed; nothing was changed (--no-snapshot goes on without)"
+    [ -n "$(ls -A "$dest")" ] || die "the data snapshot is empty; nothing was changed"
+    RUN_SNAPSHOT=$dest
+    say "data snapshot: $dest ($(du -sh "$dest" | cut -f1))"
+    while IFS= read -r old; do
+        say "removing old snapshot $(basename "$old")"
+        rm -rf -- "${old:?}"
+    done < <(find "$STATE_DIR/snapshots" -mindepth 1 -maxdepth 1 -type d -name 'pre-*' -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2- | tail -n +$((SNAPSHOT_KEEP + 1)))
 }
 
 fetch_and_verify() {
-    local arch asset stage verifier
+    local arch asset stage verifier root
     case "$(uname -m)" in x86_64) arch=x86_64 ;; aarch64|arm64) arch=aarch64 ;; *) die "unsupported architecture $(uname -m)" ;; esac
     asset="nabiman-linux-$arch.tar.gz"
     stage=$(mktemp -d "$LIB/.update.XXXXXX"); STAGE=$stage
@@ -216,13 +325,17 @@ fetch_and_verify() {
         if [ -f "$SIGNATURE" ]; then cp "$SIGNATURE" "$stage/$asset.minisig"; fi
     else
         if [ -z "$BASE_URL" ]; then
-            if [ "$VERSION" = latest ]; then BASE_URL="https://github.com/$REPO/releases/latest/download"
-            else BASE_URL="https://github.com/$REPO/releases/download/$VERSION"; fi
+            # A mirror replaces https://github.com/<repo>/releases and keeps its layout.
+            root=$(setting NABIMAN_UPDATE_BASE_URL); [ -n "$root" ] || root=$(toml_setting update_base_url)
+            root=${root:-https://github.com/$REPO/releases}; root=${root%/}
+            if [ "$VERSION" = latest ]; then BASE_URL="$root/latest/download"
+            else BASE_URL="$root/download/$VERSION"; fi
         fi
         say "downloading $asset ($VERSION) from $BASE_URL"
         curl -fL --retry 3 --silent --show-error "$BASE_URL/$asset" -o "$stage/$asset"
         curl -fL --retry 3 --silent --show-error "$BASE_URL/$asset.minisig" -o "$stage/$asset.minisig" || true
     fi
+    stage verify
     verifier="$LIB/current/verify-release.py"
     [ -f "$verifier" ] || die "no installed verify-release.py ($verifier): reinstall with install.sh"
     if [ "$SKIP_VERIFY" -eq 1 ]; then
@@ -243,8 +356,15 @@ older_than_current() { # new version older than what runs?
 }
 
 STAGE=""; PLACED=""
-cleanup() { if [ -n "$STAGE" ]; then rm -rf -- "$STAGE"; fi; }
+cleanup() {
+    local code=$?
+    # set -e, a signal: the run still gets an end.
+    if [ "$code" -ne 0 ]; then finish failed "stopped unexpectedly (exit $code)"; fi
+    if [ -n "$STAGE" ]; then rm -rf -- "$STAGE"; fi
+}
 trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 case "$ACTION" in
     list)
@@ -263,24 +383,37 @@ case "$ACTION" in
         prev=$(previous_version || true)
         [ -n "$prev" ] && [ -d "$LIB/$prev" ] || die "no previous version to roll back to (see --list)"
         cur=$(current_version || true)
+        begin_run rollback "$prev"
+        stage switch
         switch_to "$prev"
         say "rolled back to $prev (was $cur)"
         if [ "$RESTART" -eq 1 ]; then
-            restart
+            stage restart
+            restart 9>&-
+            stage health
             check_running "$prev" || die "$prev does not answer either: check 'journalctl -u $SERVICE'"
             say "$prev is up and answering"
-        fi ;;
+        fi
+        finish done ;;
     update)
         [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || die "run as root"
         [ -L "$LIB/current" ] || die "no versioned install in $LIB: install with install.sh first"
+        if [ -z "$ARCHIVE" ] && [ "$VERSION" != latest ]; then begin_run update "$VERSION"; else begin_run update ""; fi
+        stage download
         fetch_and_verify
         new=$(tr -d '[:space:]' < "$STAGE/out/nabiman/VERSION" 2>/dev/null || true)
         valid_version "${new:-}" || die "package has no valid VERSION file"
-        if [ "$new" = "$(current_version)" ]; then say "$new is already current"; exit 0; fi
+        # A mirror (or a renamed file) may not hand over another release than the one asked for.
+        if [ -n "$RUN_TO" ] && [ "$new" != "$RUN_TO" ]; then die "the package is $new, not the requested $RUN_TO"; fi
+        RUN_TO=$new
+        if [ "$new" = "$(current_version)" ]; then say "$new is already current"; finish done; exit 0; fi
         if older_than_current "$new" && [ "$DOWNGRADE" -eq 0 ]; then
             die "$new is older than $(current_version); pass --allow-downgrade (or use --rollback)"
         fi
+        stage backup
+        snapshot_data "$new"
         place "$STAGE/out/nabiman"
         activate "$PLACED"
-        prune ;;
+        prune
+        finish done ;;
 esac

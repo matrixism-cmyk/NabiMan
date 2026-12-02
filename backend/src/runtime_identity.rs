@@ -10,7 +10,7 @@ use std::{
 
 /// Set at compile time by build.rs; `unknown` when it did not run (the
 /// Dockerfile copies only Cargo.toml and src/).
-const GIT_COMMIT: &str = match option_env!("NABIMAN_GIT_COMMIT") {
+pub(crate) const GIT_COMMIT: &str = match option_env!("NABIMAN_GIT_COMMIT") {
     Some(commit) => commit,
     None => "unknown",
 };

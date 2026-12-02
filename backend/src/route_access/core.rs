@@ -212,6 +212,12 @@ pub(super) const ROUTES: &[Route] = &[
     r("/api/ssl/renew", Operate, M::No),
     r("/api/ssl/renew/{domain}", Operate, M::No),
     r("/api/swap/status", Operate, M::No),
+    // NabiMan's own update (system_update): super administrators only.
+    r("/api/system/update", Admin, M::No),
+    r("/api/system/update/apply", Admin, M::No),
+    r("/api/system/update/check", Admin, M::No),
+    r("/api/system/update/history", Admin, M::No),
+    r("/api/system/update/rollback", Admin, M::No),
     r("/api/terminal", Admin, M::Only(&["GET"])),
     r("/api/terminal/claude-events", Admin, M::No),
     r("/api/terminal/claude-lead", Admin, M::No),

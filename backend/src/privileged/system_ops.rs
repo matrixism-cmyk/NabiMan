@@ -1,6 +1,6 @@
 //! The helper's system operations: a fixed list (firewall rules, package
-//! upgrades), each with typed, validated arguments, a fixed absolute program
-//! path, a fixed argv and a deadline. Nothing here takes a path, an option,
+//! upgrades, NabiMan's own update), each with typed, validated arguments, a
+//! fixed absolute program path, a fixed argv and a deadline. Nothing here takes a path, an option,
 //! a shell string, an environment variable or a program name from the API.
 use super::policy::validate_parent;
 use super::protocol::{Operation, State, Status};
@@ -66,10 +66,15 @@ pub struct SystemPolicy {
     pub firewall: bool,
     #[serde(default)]
     pub package_upgrade: bool,
+    /// NabiMan's own update and rollback (`nabiman-update`). A helper older
+    /// than this field refuses a file that has it: remove the line before
+    /// rolling back to v1.0.0.
+    #[serde(default)]
+    pub self_update: bool,
 }
 impl SystemPolicy {
     pub fn none(api_uid: u32) -> Self {
-        Self { api_uid, firewall: false, package_upgrade: false }
+        Self { api_uid, firewall: false, package_upgrade: false, self_update: false }
     }
     pub fn load(path: &Path, api_uid: u32) -> io::Result<Self> {
         if !path.exists() {
@@ -100,6 +105,7 @@ impl SystemPolicy {
             && match operation {
                 Operation::FirewallStatus {} | Operation::FirewallAdd { .. } | Operation::FirewallDelete { .. } => self.firewall,
                 Operation::PackageRefresh {} | Operation::PackageUpgrade { .. } => self.package_upgrade,
+                Operation::SelfUpdate { .. } | Operation::SelfRollback {} => self.self_update,
                 _ => false,
             }
     }
@@ -120,10 +126,21 @@ pub fn valid_package(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.+:".contains(&b))
 }
 
+/// A release tag and nothing else: `v`, then three numbers of at most four
+/// digits without leading zeros (`v1.0.1`). It names the install directory
+/// and is the one value `nabiman-update` is given.
+pub fn valid_release_version(version: &str) -> bool {
+    let Some(numbers) = version.strip_prefix('v') else { return false };
+    let parts: Vec<&str> = numbers.split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|p| (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')))
+}
+
 /// Arguments within their ranges (the types already rule out everything else).
 pub fn validate(operation: &Operation) -> bool {
     match operation {
-        Operation::FirewallStatus {} | Operation::PackageRefresh {} => true,
+        Operation::FirewallStatus {} | Operation::PackageRefresh {} | Operation::SelfRollback {} => true,
+        Operation::SelfUpdate { version } => valid_release_version(version),
         Operation::FirewallAdd { port, port_end, protocol, .. } => {
             *port >= 1 && port_end.map_or(true, |end| end > *port && *protocol != Protocol::Any)
         }
@@ -152,7 +169,12 @@ pub struct Plan {
 pub struct Tools {
     pub firewall: Option<(&'static str, PathBuf)>,
     pub packages: Option<(&'static str, PathBuf)>,
+    /// `systemd-run` and the installed `nabiman-update` (packaged installs).
+    pub updater: Option<(PathBuf, PathBuf)>,
 }
+/// The transient unit a self-update runs in. One name: systemd refuses a
+/// second start while the first is running.
+pub const UPDATE_UNIT: &str = "nabiman-self-update";
 fn first(places: &[&str]) -> Option<PathBuf> {
     places.iter().map(PathBuf::from).find(|p| {
         fs::metadata(p).is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0 && m.uid() == 0 && m.mode() & 0o022 == 0)
@@ -168,7 +190,8 @@ impl Tools {
         let packages = first(&["/usr/bin/apt-get"]).map(|p| ("apt", p))
             .or_else(|| first(&["/usr/bin/dnf"]).map(|p| ("dnf", p)))
             .or_else(|| first(&["/usr/bin/yum"]).map(|p| ("yum", p)));
-        Self { firewall, packages }
+        let updater = first(&["/usr/bin/systemd-run", "/bin/systemd-run"]).zip(first(&["/usr/local/bin/nabiman-update"]));
+        Self { firewall, packages, updater }
     }
 }
 
@@ -245,6 +268,19 @@ pub fn plan(operation: &Operation, tools: &Tools) -> Result<Plan, String> {
                 _ => unreachable!("package operations only"),
             };
             Ok(Plan { backend, steps, deadline, tail: true })
+        }
+        Operation::SelfUpdate { .. } | Operation::SelfRollback {} => {
+            // Its own unit, not a child: the update restarts this helper and the
+            // API, and must outlive both. systemd-run returns once it has started.
+            let (run, updater) = tools.updater.as_ref().ok_or("systemd-run or /usr/local/bin/nabiman-update not found (packaged installs under systemd only)")?;
+            let unit = format!("--unit={UPDATE_UNIT}");
+            let updater = updater.to_string_lossy();
+            let mut args = vec![unit.as_str(), "--collect", "--quiet", "--no-ask-password", "--description=NabiMan update", "--", &updater];
+            match operation {
+                Operation::SelfUpdate { version } => args.extend(["--version", version.as_str()]),
+                _ => args.push("--rollback"),
+            }
+            quick("nabiman-update", vec![step(run, &args)])
         }
         _ => Err("Not a system operation".into()),
     }

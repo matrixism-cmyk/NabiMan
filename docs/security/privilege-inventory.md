@@ -94,7 +94,7 @@ package install/remove, `/api/vhost` writes, `/api/config/*` writes,
   (root 0600, root-owned parents), rechecked right before the command; durable
   ledger with idempotency (unchanged).
 - System operations: approved per family in `/etc/nabiman/privileged-system.json`
-  (`{"api_uid":…, "firewall":true, "package_upgrade":true}`; missing file = none),
+  (`{"api_uid":…, "firewall":true, "package_upgrade":true, "self_update":true}`; missing file = none),
   rechecked before each command. Typed arguments only (no strings reach argv
   except a package name that must start with a letter/digit and use
   `[A-Za-z0-9-_.+:]`); programs at fixed root-owned absolute paths, never
@@ -102,6 +102,19 @@ package install/remove, `/api/vhost` writes, `/api/config/*` writes,
   (`bounded_command::capture`: deadline, process group killed, output capped);
   replies carry at most 24 KiB of printable output. One system operation at a
   time on its own thread (a long upgrade does not block service control).
+- NabiMan's own update (`self_update`, since 1.0.1): two operations,
+  `SelfUpdate { version }` and `SelfRollback {}`. The version must be
+  `v<n>.<n>.<n>` (at most four digits each, no leading zero) and is the only
+  value in the argv; the helper runs
+  `/usr/bin/systemd-run --unit=nabiman-self-update --collect --quiet --no-ask-password --description=… -- /usr/local/bin/nabiman-update --version <version>`
+  (or `--rollback`). A transient unit, so the update outlives the restart of
+  the API and of the helper itself and does not inherit the helper's sandbox;
+  the fixed unit name makes systemd refuse a second one while the first runs.
+  No URL, archive path or `--insecure-*`/`--allow-downgrade` can be passed:
+  `nabiman-update` reads a mirror only from root's `/etc/nabiman` and
+  verifies the package with `/etc/nabiman/release.pub` itself. The API
+  additionally only asks for the version of a release index it has verified
+  (`backend/src/system_update/`). Root mode: not available from the web.
 - Audit: `/var/lib/nabiman-helper/audit.jsonl` (root 0600), one line per call —
   peer uid/pid, request id, actor, the typed operation, decision
   (`peer_rejected`, `invalid`, `expired`, `denied`, `dispatched`, `completed`,

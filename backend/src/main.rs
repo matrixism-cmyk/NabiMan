@@ -69,6 +69,7 @@ mod server_facts;
 mod runtime_identity;
 mod run_mode;
 mod system_helper;
+mod system_update;
 mod scope_access;
 mod scope_settings;
 mod secret_store;
@@ -183,6 +184,10 @@ where
 }
 
 fn main() -> std::io::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("nabiman-server {} ({})", env!("CARGO_PKG_VERSION"), runtime_identity::GIT_COMMIT);
+        return Ok(());
+    }
     terminal::telnet_client::run_if_asked();
     terminal::recording::run_if_asked();
     // The settings file joins the environment while this is the only thread.
@@ -254,6 +259,7 @@ async fn serve() -> std::io::Result<()> {
         backups: schedule_store.clone(),
         sessions: pty_store.clone(),
     });
+    system_update::start(channel_store.clone(), audit_log.clone(), audit_forwarding.clone());
     // Local programs (Claude Code in a session) may open Claude sessions here.
     terminal::start_claude_socket(terminal::ClaudeSocketCtx {
         store: pty_store.clone(),

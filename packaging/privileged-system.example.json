@@ -1,5 +1,6 @@
 {
   "api_uid": 1001,
   "firewall": false,
-  "package_upgrade": false
+  "package_upgrade": false,
+  "self_update": false
 }

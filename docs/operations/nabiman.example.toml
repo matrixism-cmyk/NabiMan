@@ -44,6 +44,12 @@
 # rack_layout_file = "/etc/nabiman/rack_layout.json"
 # rack_prometheus_url = "http://prometheus.example:9090"
 
+# NabiMan's own updates (System -> Software update). The daily check sends
+# nothing but a GET for the signed release index; "off" leaves only "Check now".
+# update_check = "off"
+# update_base_url = "https://mirror.example/nabiman/releases"
+# update_snapshot_keep = 2
+
 # Tables come last: every key after [name] belongs to it.
 
 # Speech service for dictation: off until set (here or in the settings screen)

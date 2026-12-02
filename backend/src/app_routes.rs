@@ -31,6 +31,7 @@ pub(crate) fn configure(cfg: &mut web::ServiceConfig) {
     crate::rack::config(cfg);
     crate::remote_servers::config(cfg);
     crate::updates::config(cfg);
+    crate::system_update::config(cfg);
     crate::diagnostics::config(cfg);
     crate::ssl::config(cfg);
     crate::charts::config(cfg);

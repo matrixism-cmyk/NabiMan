@@ -5,6 +5,10 @@ fn main() -> std::io::Result<()> {
     let mut ledger = PathBuf::from("/var/lib/nabiman-helper/operations.db");
     let mut system = PathBuf::from("/etc/nabiman/privileged-system.json");
     let mut pin_api = None;
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("nabiman-privileged-helper {} ({})", env!("CARGO_PKG_VERSION"), option_env!("NABIMAN_GIT_COMMIT").unwrap_or("unknown"));
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     while let Some(option) = args.next() {
         let value = args

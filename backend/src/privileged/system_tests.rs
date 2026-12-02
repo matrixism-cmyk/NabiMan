@@ -25,7 +25,7 @@ fn policy() -> Policy {
     Policy { api_uid: uid(), services: vec![ServiceRule { unit: "fixture.service".into(), actions: vec![ServiceAction::Restart] }] }
 }
 fn approve(firewall: bool, package_upgrade: bool) -> SystemPolicy {
-    SystemPolicy { api_uid: uid(), firewall, package_upgrade }
+    SystemPolicy { api_uid: uid(), firewall, package_upgrade, self_update: false }
 }
 fn request(operation: Operation) -> Request {
     Request {
@@ -125,7 +125,7 @@ fn bad_arguments_are_refused_even_when_the_family_is_approved() {
 fn the_wrong_peer_uid_or_an_unpinned_process_is_refused_before_reading() {
     let audit = memory();
     let other = Policy { api_uid: uid() + 1, ..policy() };
-    let system = SystemPolicy { api_uid: uid() + 1, firewall: true, package_upgrade: true };
+    let system = SystemPolicy { api_uid: uid() + 1, firewall: true, package_upgrade: true, self_update: true };
     let (reply, reached) = ask(&other, &system, true, &request(Operation::FirewallStatus {}), &audit);
     assert!(!reached);
     // The service format the client reads as "helper unavailable".
@@ -170,7 +170,7 @@ fn an_approved_operation_is_audited_before_and_after_and_answered_once() {
 }
 
 fn tools() -> Tools {
-    Tools { firewall: Some(("ufw", PathBuf::from("/usr/sbin/ufw"))), packages: Some(("apt", PathBuf::from("/usr/bin/apt-get"))) }
+    Tools { firewall: Some(("ufw", PathBuf::from("/usr/sbin/ufw"))), packages: Some(("apt", PathBuf::from("/usr/bin/apt-get"))), updater: None }
 }
 fn argv(plan: &Plan) -> Vec<Vec<String>> {
     plan.steps.iter().map(|s| std::iter::once(s.program.display().to_string()).chain(s.args.clone()).collect()).collect()
@@ -180,13 +180,13 @@ fn argv(plan: &Plan) -> Vec<Vec<String>> {
 fn each_operation_is_a_fixed_argv_for_the_backend_found() {
     let add = Operation::FirewallAdd { verdict: Verdict::Allow, protocol: Protocol::Tcp, port: 22, port_end: None };
     assert_eq!(argv(&system_ops::plan(&add, &tools()).unwrap()), [["/usr/sbin/ufw", "allow", "22/tcp"]]);
-    let iptables = Tools { firewall: Some(("iptables", PathBuf::from("/usr/sbin/iptables"))), packages: None };
+    let iptables = Tools { firewall: Some(("iptables", PathBuf::from("/usr/sbin/iptables"))), packages: None, updater: None };
     let deny = Operation::FirewallAdd { verdict: Verdict::Deny, protocol: Protocol::Udp, port: 8000, port_end: Some(8100) };
     assert_eq!(
         argv(&system_ops::plan(&deny, &iptables).unwrap()),
         [["/usr/sbin/iptables", "-A", "INPUT", "-p", "udp", "--dport", "8000:8100", "-j", "DROP"]]
     );
-    let firewalld = Tools { firewall: Some(("firewalld", PathBuf::from("/usr/bin/firewall-cmd"))), packages: None };
+    let firewalld = Tools { firewall: Some(("firewalld", PathBuf::from("/usr/bin/firewall-cmd"))), packages: None, updater: None };
     assert_eq!(
         argv(&system_ops::plan(&deny, &firewalld).unwrap()),
         [
@@ -208,7 +208,7 @@ fn each_operation_is_a_fixed_argv_for_the_backend_found() {
     let plan = system_ops::plan(&one, &tools()).unwrap();
     assert_eq!(argv(&plan), [["/usr/bin/apt-get", "install", "--only-upgrade", "-y", "--", "nginx"]]);
     assert!(plan.tail && plan.deadline == crate::bounded_command::deadline::PACKAGE);
-    let none = Tools { firewall: None, packages: None };
+    let none = Tools { firewall: None, packages: None, updater: None };
     assert!(system_ops::plan(&Operation::FirewallStatus {}, &none).is_err());
     assert!(system_ops::plan(&Operation::PackageRefresh {}, &none).is_err());
     // Service operations are not system operations.

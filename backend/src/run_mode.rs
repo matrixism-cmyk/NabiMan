@@ -99,6 +99,7 @@ pub(crate) const FEATURES: &[Feature] = &[
     Feature { key: "service_control", title: "Service control", service: Status::ViaHelper, reason: "systemctl start/stop/restart/enable/disable through the helper, for units its policy lists", routes: &[] },
     Feature { key: "firewall", title: "Firewall rules", service: Status::ViaHelper, reason: "ufw/firewalld/iptables need root (CAP_NET_ADMIN); the helper lists, adds and deletes rules when privileged-system.json allows firewall", routes: &[] },
     Feature { key: "package_upgrade", title: "Package updates", service: Status::ViaHelper, reason: "the package lists and upgrades need root; the helper refreshes and upgrades when privileged-system.json allows package_upgrade", routes: &[] },
+    Feature { key: "self_update", title: "NabiMan's own update", service: Status::ViaHelper, reason: "the helper starts nabiman-update (a verified release version, or the rollback) in its own unit when privileged-system.json allows self_update", routes: &[] },
     Feature { key: "package_install", title: "Installing and removing packages", service: Status::Unavailable, reason: "apt/dnf install and remove need root and are not a helper operation yet", routes: &[(true, "/api/packages/install"), (true, "/api/packages/remove")] },
     Feature { key: "vhost", title: "Web server sites", service: Status::Unavailable, reason: "writing /etc/nginx and /etc/apache2 and reloading the web server need root", routes: &[(true, "/api/vhost"), (true, "/api/vhost/")] },
     Feature { key: "config_files", title: "Service configuration files", service: Status::Unavailable, reason: "editing, rolling back and restarting with files under /etc need root", routes: &[(true, "/api/config/")] },
@@ -181,6 +182,8 @@ pub(crate) fn report_for(mode: RunMode) -> Report {
     let features = FEATURES.iter().map(|f| match (mode, f.key) {
         // Root mode has always refused service changes (crate::service_control).
         (RunMode::Root, "service_control") => FeatureState { key: f.key, status: Status::Unavailable, reason: "refused while the API runs as root; run_mode = service with the helper" },
+        // The web never runs the update itself: without the helper it is done on the server.
+        (RunMode::Root, "self_update") => FeatureState { key: f.key, status: Status::Unavailable, reason: "not from the web while the API runs as root; run nabiman-update on the server, or use run_mode = service with the helper" },
         (RunMode::Root, _) => FeatureState { key: f.key, status: Status::Available, reason: "run directly by the root API" },
         _ => FeatureState { key: f.key, status: f.service, reason: f.reason },
     }).collect();

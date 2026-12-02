@@ -8,3 +8,4 @@ backend/static/
 .vscode/
 docs/
 !docs/orchestration/guide-ko.md
+!docs/release/nabiman-release.pub

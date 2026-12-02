@@ -42,6 +42,8 @@ const SKIP_PATHS: &[&str] = &[
     "/api/dns/available",
     // A file panel asking how its server-to-server copies are going.
     "/api/terminal/copies",
+    // The update page asking how an update is going (every few seconds while one runs).
+    "/api/system/update",
 ];
 
 pub struct AuditMiddleware {
