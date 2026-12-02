@@ -16,6 +16,21 @@
 
 ## [Unreleased]
 
+### 추가
+- **시스템 → 업데이트**(최고관리자): 새 버전을 하루에 한 번 확인해 화면 위쪽에 알리고, 변경 내역을 보여 줍니다.
+  패키지로 설치한 서버(서비스 모드)에서는 "지금 업데이트"로 설치하고 "이전 버전으로 되돌리기"로 돌아갑니다.
+  진행 단계와 재시작 중 "다시 연결하는 중", 결과, 업데이트 기록을 보여 줍니다. 서명이 확인된 릴리스만 표시하고 설치합니다
+  ([docs/release/README.md](docs/release/README.md)).
+- 릴리스에 서명된 `release-index.json`(버전, 패키지 체크섬, 데이터 형식 번호, 변경 내역)이 함께 붙습니다.
+- `nabiman-update`: 단계마다 진행 상태를 기록하고(`/var/lib/nabiman-update/state.json`), 한 번에 하나만 실행하며,
+  교체하기 전에 데이터 스냅숏을 만듭니다(최근 2개 보관, `--no-snapshot`으로 생략).
+- 설정 `update_check`, `update_base_url`(사내 미러), `update_repo`, `update_snapshot_keep`
+  ([docs/operations/configuration.md](docs/operations/configuration.md)).
+
+### 수정
+- 릴리스 실행 파일이 glibc 2.28 이상인 배포판(Ubuntu 20.04·22.04, RHEL/Rocky 8·9 등)에서 실행됩니다.
+  `v1.0.0`은 glibc 2.38이 필요해 Ubuntu 24.04보다 오래된 배포판에서 실행되지 않았습니다.
+
 ## [1.0.0] - 2026-12-01
 
 첫 릴리스입니다. 지금까지의 주요 기능을 묶어 정리합니다.

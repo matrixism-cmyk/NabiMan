@@ -116,6 +116,11 @@
 
 **완료 기준(모듈 하나 기준)**: 코어를 멈추지 않고 그 모듈만 올리고 되돌릴 수 있다.
 
+### 1차 진행 상태 (2026-12-02)
+- 1-1 완료(`v1.0.0`). 1-2 ~ 1-4 구현: 릴리스 색인(`scripts/release-index.py`), 서버(`backend/src/system_update/`, 도우미 작업 `self_update`·`self_rollback`), `nabiman-update`의 진행 기록·잠금·데이터 스냅숏, 화면(시스템 → 업데이트, 위쪽 알림). 사용법은 [README](README.md#화면에서-업데이트).
+- 계획과 달라진 것: 진행 기록은 `data_dir/update/`가 아니라 root 소유의 `/var/lib/nabiman-update/`에 둡니다(서비스 모드에서 데이터 디렉터리는 `nabiman` 사용자 소유라, root가 그 안에 쓰지 않게). API가 아는 것(누가 요청했는지, 확인한 색인)만 `data_dir/update/`에 둡니다.
+- 아직 없는 것: 자동 업데이트(`update_auto`), 채널(`update_channel`), API가 root로 도는 기본 설치에서의 화면 설치(도우미가 없어 `sudo nabiman-update` 안내만). 1-5의 실제 서버 시험(systemd에서 단추 업데이트·자동 되돌리기)은 남아 있습니다.
+
 ### 발행 기록
 - `v1.0.0` 2026-12-01 발행(x86_64·aarch64, 서명 검증 완료). 알려진 문제: 실행 파일이 glibc 2.38 이상을 요구해 Ubuntu 22.04·RHEL/Rocky 8~9에서 실행되지 않음 → `v1.0.1`에서 빌드 방식을 바꿔 해결.
 

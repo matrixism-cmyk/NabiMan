@@ -12,7 +12,10 @@ permissions:
 jobs:
   build:
     # Native builds on both architectures: the release smoke test starts the
-    # packaged server, which a cross build could not do. ubuntu-24.04-arm is a
+    # packaged server, which a cross build could not do. The binaries are
+    # built inside an AlmaLinux 8 container (scripts/build-release-binaries.sh),
+    # so they need glibc 2.28, not the runner's: a later step starts the
+    # package in Rocky Linux 8 and Ubuntu 22.04 to prove it. ubuntu-24.04-arm is a
     # GitHub-hosted arm64 runner (free for public repositories; a private
     # repository needs a plan with arm64 larger runners, or switch this entry
     # to `cross build --target aarch64-unknown-linux-gnu` on x86_64 and drop
@@ -82,7 +85,7 @@ jobs:
           mkdir -p static
           cp -r ../frontend/build/* static/
           cargo test --locked
-          cargo build --release --locked
+          bash ../scripts/build-release-binaries.sh
 
       - name: Verify backend HTTP dependency boundary
         run: python3 scripts/verify-http-dependencies.py
@@ -92,16 +95,21 @@ jobs:
           NABIMAN_VERSION: ${{ github.ref_name }}
         run: |
           bash scripts/package-release.sh \
-            backend/target/release/nabiman-server frontend/build release
+            backend/target/glibc228/release/nabiman-server frontend/build release
           cd release
           sha256sum -c "$ASSET.sha256"
           tar -tzf "$ASSET" | grep -Fx 'nabiman/static/index.html'
           cd ..
           python3 scripts/smoke-release.py "release/$ASSET"
 
+      # Fails the release when a binary needs a newer glibc than 2.28 or does not start there.
+      - name: Runs on glibc 2.28 (Rocky Linux 8) and Ubuntu 22.04
+        run: bash scripts/check-release-compat.sh "release/$ASSET"
+
       - name: Validate release manifest and CycloneDX inventory
         run: |
           python3 scripts/test-release-verification.py
+          python3 scripts/test-release-index.py
           python3 -m venv "$RUNNER_TEMP/nabiman-sbom-validation"
           "$RUNNER_TEMP/nabiman-sbom-validation/bin/pip" install 'jsonschema[format-nongpl]==4.23.0' 'cryptography==43.0.3'
           "$RUNNER_TEMP/nabiman-sbom-validation/bin/python" scripts/test-release-signature.py
@@ -131,6 +139,13 @@ jobs:
           merge-multiple: true
       - name: Install minisign
         run: sudo apt-get update && sudo apt-get install -y minisign
+      # What the update screen of an installed NabiMan reads: both packages'
+      # checksums, the data format and this version's notes. Signed below.
+      - name: Release index
+        run: |
+          python3 scripts/release-index.py "$GITHUB_REF_NAME" --release-dir release \
+            --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+          cat release/release-index.json
       - name: Sign release assets
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -142,7 +157,7 @@ jobs:
           key="$RUNNER_TEMP/minisign.key"
           (umask 077; printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
           cd release
-          for f in *.tar.gz *.sha256 *.cdx.json *.manifest.json *.inventory.json *.licenses.json verify-release.py install.sh; do
+          for f in *.tar.gz *.sha256 *.cdx.json *.manifest.json *.inventory.json *.licenses.json release-index.json verify-release.py install.sh; do
             # The trusted comment is signed too: installers check file: and show version:.
             if [ -n "$MINISIGN_PASSWORD" ]; then
               printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m "$f" -t "nabiman version:$TAG file:$f"
@@ -173,5 +188,6 @@ jobs:
             release/*.inventory.json
             release/*.licenses.json
             release/*.minisig
+            release/release-index.json
             release/verify-release.py
             release/install.sh

@@ -22,9 +22,7 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: cargo test --locked --verbose
-      - name: Build release
-        working-directory: backend
-        run: cargo build --release --locked
+      # The release build is the release-package job's: the same scripts as release.yml.
 
   release-reproducibility:
     runs-on: ubuntu-latest
@@ -50,6 +48,7 @@ jobs:
           "$RUNNER_TEMP/release-tests/bin/python" scripts/test-release-licenses.py
           "$RUNNER_TEMP/release-tests/bin/python" scripts/test-nabiman-update.py
           python3 scripts/test-license-issuer.py
+          python3 scripts/test-release-index.py
       # The release workflow stops at once when either of these fails on a tag.
       - name: Versions agree and the changelog has their release notes
         run: |
@@ -61,12 +60,57 @@ jobs:
           python3 scripts/release-notes.py "v$cargo_version" > /dev/null
       - name: Release script syntax
         run: |
-          for f in install.sh packaging/nabiman-update scripts/package-release.sh scripts/prune-deployments.sh scripts/check-docker-pins.sh; do
+          for f in install.sh packaging/nabiman-update scripts/package-release.sh scripts/prune-deployments.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh; do
             if [ -f "$f" ]; then bash -n "$f"; fi
           done
           if command -v shellcheck >/dev/null; then
-            shellcheck -S warning install.sh scripts/package-release.sh scripts/check-docker-pins.sh $(ls packaging/nabiman-update scripts/prune-deployments.sh 2>/dev/null)
+            shellcheck -S warning install.sh scripts/package-release.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh $(ls packaging/nabiman-update scripts/prune-deployments.sh 2>/dev/null)
           fi
+
+  # What a tag would publish, built the way release.yml builds it (x86_64 here;
+  # the release workflow runs the same scripts on both architectures): the
+  # binaries linked against glibc 2.28, packaged, started as a package, and
+  # started again inside Rocky Linux 8 and Ubuntu 22.04.
+  release-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ASSET: nabiman-linux-x86_64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci --no-audit
+          npm run build
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          key: glibc228
+      - name: Build the release binaries against glibc 2.28
+        run: bash scripts/build-release-binaries.sh
+      - name: Package and start the packaged server
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
+          NABIMAN_VERSION="v$version" bash scripts/package-release.sh \
+            backend/target/glibc228/release/nabiman-server frontend/build release
+          python3 scripts/smoke-release.py "release/$ASSET"
+      - name: Runs on glibc 2.28 (Rocky Linux 8) and Ubuntu 22.04
+        run: bash scripts/check-release-compat.sh "release/$ASSET"
+      - name: Release index for this package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
+          python3 scripts/release-index.py "v$version" --release-dir release --allow-missing-arch \
+            --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+          cat release/release-index.json
 
   backend-dependencies:
     runs-on: ubuntu-latest

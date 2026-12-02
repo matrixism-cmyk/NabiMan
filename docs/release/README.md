@@ -2,7 +2,8 @@
 
 이 문서는 나비맨을 고객 서버에 내보내는 전 과정을 다룹니다: 릴리스 만들기(태그 → CI → 서명된 패키지), 설치(명령 하나), 검증, 업데이트, 되돌리기.
 
-- 패키지: `nabiman-linux-x86_64.tar.gz`, `nabiman-linux-aarch64.tar.gz`(Linux, glibc). 각각 `.minisig`(서명), `.sha256`, `.cdx.json`(SBOM), `.manifest.json`, `.inventory.json`, `.licenses.json`이 함께 붙습니다.
+- 패키지: `nabiman-linux-x86_64.tar.gz`, `nabiman-linux-aarch64.tar.gz`(Linux, glibc 2.28 이상: RHEL/Rocky/Alma 8 이상, Ubuntu 20.04 이상, Debian 10 이상). 각각 `.minisig`(서명), `.sha256`, `.cdx.json`(SBOM), `.manifest.json`, `.inventory.json`, `.licenses.json`이 함께 붙습니다.
+- 릴리스 색인: `release-index.json`(+`.minisig`). 설치된 나비맨의 업데이트 화면이 읽습니다([아래](#릴리스-색인)).
 - 서명: [minisign](https://jedisct1.github.io/minisign/) (Ed25519). 공개 키는 저장소의 [`nabiman-release.pub`](nabiman-release.pub)와 `install.sh` 안에 같은 값으로 들어 있습니다.
 - 무중단 배포 검토: [zero-downtime.md](zero-downtime.md).
 
@@ -64,11 +65,51 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
    git push origin v1.2.0
    ```
 4. `.github/workflows/release.yml`이 돕니다.
-   - **build** (x86_64: `ubuntu-24.04`, aarch64: `ubuntu-24.04-arm`, 둘 다 네이티브): 서명 키 설정 확인, 태그와 패키지 버전 일치 확인, Docker 이미지 digest 고정 확인, 프런트 audit·타입·린트·테스트·빌드, Rust 1.97.1로 `cargo test/build --locked`(빌드 커밋은 태그의 커밋), 라이선스 검사, 패키징, 패키지 서버를 띄우는 smoke test, SBOM 스키마 검증. 이 job에는 비밀이 없고 쓰기 권한도 없습니다.
-   - **publish** (`release` environment): 두 아키텍처의 산출물을 모아 minisign으로 하나씩 서명하고, 저장소의 공개 키로 모두 다시 확인한 다음 GitHub 릴리스에 붙입니다(`install.sh`와 그 서명 포함).
+   - **build** (x86_64: `ubuntu-24.04`, aarch64: `ubuntu-24.04-arm`, 둘 다 네이티브): 서명 키 설정 확인, 태그와 패키지 버전 일치 확인, Docker 이미지 digest 고정 확인, 프런트 audit·타입·린트·테스트·빌드, Rust 1.97.1로 `cargo test --locked`, 실행 파일 빌드(`scripts/build-release-binaries.sh`: AlmaLinux 8 컨테이너 안에서 `cargo build --release --locked`, 빌드 커밋은 태그의 커밋), 라이선스 검사, 패키징, 패키지 서버를 띄우는 smoke test, 오래된 배포판에서 실행되는지 확인(`scripts/check-release-compat.sh`), SBOM 스키마 검증. 이 job에는 비밀이 없고 쓰기 권한도 없습니다.
+   - **publish** (`release` environment): 두 아키텍처의 산출물을 모아 릴리스 색인(`scripts/release-index.py`)을 만들고, minisign으로 하나씩 서명하고, 저장소의 공개 키로 모두 다시 확인한 다음 GitHub 릴리스에 붙입니다(`install.sh`와 그 서명 포함).
 5. 릴리스 페이지에서 `.minisig`가 모든 파일에 붙었는지 보고, 위의 검증을 한 번 해 봅니다.
 
 태그가 패키지 버전(`Cargo.toml`·`Cargo.lock`·`package.json`)과 다르거나, `CHANGELOG.md`에 그 버전 항목이 없거나, 서명 키가 아직 placeholder이거나, 출하되는 의존성의 라이선스가 정책 밖이면 릴리스는 실패합니다.
+
+### 어느 배포판에서 실행되나 (glibc 2.28)
+
+실행 파일 세 개(`nabiman-server`, `nabiman-privileged-helper`, `nabiman-recovery`)는 AlmaLinux 8 컨테이너(glibc 2.28) 안에서 빌드해 glibc 2.28 이상인 배포판에서 실행됩니다. 정적(musl) 빌드 대신 이 방식을 고른 이유: musl은 NSS를 쓰지 않아 LDAP·sssd 계정과 `nsswitch.conf`의 호스트 이름 조회가 달라지는데, 나비맨은 OS 계정을 다루고 어차피 시스템의 tmux·ssh를 실행하므로 지금까지와 똑같이 동작하는 glibc 쪽이 안전합니다.
+
+- `scripts/build-release-binaries.sh`: 호스트의 rustup 툴체인과 cargo 캐시를 컨테이너에 넘겨 `backend/target/glibc228/release/`에 빌드합니다. 이미지는 digest로 고정되어 있습니다.
+- `scripts/check-release-compat.sh 패키지.tar.gz`: 세 실행 파일이 요구하는 glibc 기호 버전이 2.28 이하인지 보고(`objdump -T`), Rocky Linux 8과 Ubuntu 22.04 컨테이너 안에서 패키지의 서버를 실제로 띄워 `GET /healthz`와 웹 화면이 답하는지 확인합니다. 하나라도 안 되면 릴리스가 실패합니다.
+- 브랜치 CI(`release-package` job)가 같은 두 스크립트로 x86_64 패키지를 만들고 확인합니다. 릴리스 워크플로는 두 아키텍처 모두에서 돌립니다.
+
+`v1.0.0`은 러너(Ubuntu 24.04)에서 바로 빌드해 glibc 2.38이 필요했고, Ubuntu 22.04와 RHEL/Rocky 8·9에서 실행되지 않았습니다.
+
+### 릴리스 색인
+
+`release-index.json`은 릴리스에 무엇이 들어 있는지를 적은 작은 파일입니다. 다른 산출물처럼 서명하고(`trusted comment: nabiman version:<태그> file:release-index.json`), 설치된 나비맨은 서명을 확인한 뒤에만 읽습니다.
+
+```json
+{
+  "schema": 1,
+  "version": "v1.0.1",
+  "channel": "stable",
+  "released_at": "2026-12-02T09:00:00Z",
+  "min_upgrade_from": "v1.0.0",
+  "components": [{
+    "id": "core", "version": "v1.0.1", "requires": {},
+    "artifacts": {
+      "x86_64":  {"file": "nabiman-linux-x86_64.tar.gz",  "sha256": "…", "size": 41234567},
+      "aarch64": {"file": "nabiman-linux-aarch64.tar.gz", "sha256": "…", "size": 40123456}
+    },
+    "restart": "service", "data_format": 1,
+    "notes_ko": "### 수정\n- …", "notes_en": ""
+  }]
+}
+```
+
+- `released_at`: 태그가 가리키는 커밋의 시각(UTC). 같은 버전의 색인을 다시 내면 이 값이 더 늦어야 받아들여집니다.
+- `notes_ko`: `CHANGELOG.md`의 그 버전 항목입니다. 변경 기록은 한국어로 쓰므로 `notes_en`은 보통 비어 있고, 화면은 그때 한국어 내용을 그대로 보여 줍니다. 항목 안에 `### English` 제목을 두면 그 아래가 `notes_en`이 됩니다.
+- `data_format`과 `min_upgrade_from`은 [`packaging/release-meta.json`](../../packaging/release-meta.json)에서 옵니다.
+  - `data_format`: 데이터 디렉터리의 형식 번호(지금 1). **이전 버전이 열 수 없게 데이터가 바뀌는 릴리스에서 1 올립니다**(SQLite 마이그레이션 단계 추가, JSON 저장 형식의 호환되지 않는 변경). 같은 파일에 데이터베이스별 스키마 버전이 적혀 있고, 마이그레이션 단계를 추가하면 백엔드 테스트(`data_format_is_reviewed_whenever_a_schema_changes`)가 이 파일을 고치라고 실패하므로 그때 올릴지 정합니다. 화면은 이 번호가 올라가는 업데이트에 "되돌리려면 데이터 스냅숏도 복원해야 함"을 표시합니다.
+  - `min_upgrade_from`: 이 버전으로 바로 올 수 있는 가장 낮은 버전. 그보다 낮은 서버에서는 화면이 중간 버전을 먼저 설치하라고 안내하고 단추를 끕니다. 중간 버전을 거쳐야 하는 데이터 이전이 생길 때만 올립니다.
+- 만들기·시험: `scripts/release-index.py`, `scripts/test-release-index.py`.
 
 ### aarch64 빌드
 
@@ -167,19 +208,44 @@ nabiman-update --list                  # 설치된 버전, current/previous 표�
 
 `nabiman-update`가 하는 일:
 
-1. 패키지와 `.minisig`를 받습니다(`--base-url`로 사내 미러 지정 가능).
+1. 패키지와 `.minisig`를 받습니다(`--base-url`로 받을 폴더를 직접 주거나, `nabiman.env`의 `NABIMAN_UPDATE_BASE_URL`로 사내 미러 지정). `--version`을 주었는데 받은 패키지가 다른 버전이면 멈춥니다.
 2. **지금 돌고 있는 버전의** `verify-release.py`와 `/etc/nabiman/release.pub`로 서명과 manifest를 확인합니다. 받은 파일 안의 코드나 키는 믿지 않습니다. 서명이 없거나 맞지 않으면 멈춥니다(`--insecure-skip-verify`는 시험용).
 3. 현재보다 낮은 버전이면 멈춥니다(`--allow-downgrade`, 또는 `--rollback`).
 4. `/usr/local/lib/nabiman/<버전>/`에 풀고 `current`를 바꾼 뒤(`previous`는 직전 버전) 서비스를 재시작합니다. root helper 서비스가 켜져 있으면 그것도 재시작합니다.
 5. 상태를 확인합니다: systemd의 MainPID가 새 실행 파일인지, 그리고 `GET /api/healthz`가 200이거나(이 경로가 생기면) `GET /`이 웹 화면을 주고 `GET /api/server/status`가 401/200으로 API가 직접 답하는지. 기본 60초(`--health-timeout`), 주소는 `/etc/nabiman/nabiman.env`의 `NABIMAN_PORT`(`--health-url`로 바꿀 수 있음).
 6. 확인에 실패하면 **스스로 이전 버전으로 되돌리고** 재시작·확인한 뒤 실패로 끝납니다. 실패한 버전은 조사용으로 남깁니다.
-7. 성공하면 최근 N개(`--keep`, 기본 3)와 current/previous만 남기고 오래된 버전을 지웁니다. 데이터(`/var/lib/nabiman`)는 건드리지 않습니다.
+7. 성공하면 최근 N개(`--keep`, 기본 3)와 current/previous만 남기고 오래된 버전을 지웁니다. 데이터(`/var/lib/nabiman`)는 읽기만 하고(아래 스냅숏) 바꾸지 않습니다.
+
+업데이트와 되돌리기는 한 번에 하나만 돕니다(`/var/lib/nabiman-update/lock`). 단계마다 `/var/lib/nabiman-update/state.json`에 어디까지 왔는지 적고(받기 → 서명 확인 → 데이터 백업 → 교체 → 재시작 → 정상 확인 → 완료 / 되돌림 / 실패), 끝난 작업은 `history.jsonl`에 한 줄씩 남깁니다. 화면의 진행 표시와 기록이 이 파일들을 읽습니다.
+
+**업데이트 전 데이터 스냅숏.** 교체하기 전에 지금 돌고 있는 버전의 `nabiman-recovery snapshot`으로 데이터 디렉터리를 `/var/lib/nabiman-update/snapshots/pre-<새 버전>-<시각>/nabiman-state-….tar.gz`에 담습니다([데이터 백업](../operations/data-and-backup.md)의 스냅숏과 같은 것: 서버를 멈추지 않고, 데이터베이스는 일관된 사본으로, 캐시·녹화·`backups/`·`secret.key`는 빼고). 최근 2개를 남깁니다(`--snapshot-keep N`, 또는 `nabiman.env`의 `NABIMAN_UPDATE_SNAPSHOT_KEEP`; `0`이나 `--no-snapshot`이면 만들지 않음). 스냅숏을 만들지 못하면 아무것도 바꾸지 않고 멈춥니다. 되돌릴 때 데이터까지 돌려야 하면 `nabiman-recovery restore-state`로 새 디렉터리에 복원합니다.
 
 `--rollback`은 `previous`로 바꾸고 재시작·확인합니다. 그것도 답하지 않으면 그대로 두고 실패를 알립니다(두 버전 사이를 오가지 않습니다).
 
 예전 `install.sh`로 깐 서버(실행 파일이 `/usr/local/bin`에 직접 있는 경우)에는 새 `install.sh`를 한 번 실행합니다. 기존 파일은 `/usr/local/lib/nabiman/legacy-<시각>/`으로 옮겨 하나의 버전으로 남기므로 `--rollback`으로 돌아갈 수 있습니다.
 
-데이터 형식이 바뀌는 버전으로 올리기 전에는 [데이터 백업](../operations/data-and-backup.md)을 먼저 합니다. 되돌리기는 프로그램만 바꾸고 데이터는 되돌리지 않습니다.
+되돌리기는 프로그램만 바꾸고 데이터는 되돌리지 않습니다. 데이터 형식이 바뀐 버전(`data_format`이 올라간 릴리스)에서 되돌릴 때는 위의 업데이트 전 스냅숏을 복원해 씁니다([데이터 백업](../operations/data-and-backup.md)).
+
+## 화면에서 업데이트
+
+**시스템 → 업데이트**(최고관리자만 보입니다)에서 새 버전을 확인하고 설치합니다. 새 버전이 확인되면 화면 위쪽에 "새 버전 v1.x.y"가 나타납니다(버전마다 닫을 수 있음).
+
+- **확인**: 하루에 한 번, 그리고 "지금 확인"을 누를 때 `release-index.json`과 `.minisig`를 받습니다. 서명을 `/etc/nabiman/release.pub`로 확인한 다음에만 내용을 읽습니다. 서명이 틀리거나, 서명 뒤에 내용이 바뀌었거나, 다른 파일의 서명이거나, 형식(`schema`)을 모르거나, 설치된 버전보다 낮거나, 전에 확인한 색인보다 오래된 것(재사용)이면 받아들이지 않고 이유를 보여 줍니다. 설정은 [설정](../operations/configuration.md#업데이트)의 `update_*`.
+- **설치 형태**에 따라 화면이 다릅니다.
+
+  | 형태 | 판별 | 화면 |
+  |---|---|---|
+  | 패키지 설치 | 실행 파일이 `/usr/local/lib/nabiman/<버전>/nabiman-server`이고 `current` 링크와 `/usr/local/bin/nabiman-update`가 있고 systemd가 도는 서버 | "지금 업데이트", "이전 버전으로 되돌리기", 설치된 버전 목록 |
+  | 소스 빌드 설치 | 그 밖의, systemd가 도는 서버 | 단추 없음. 이유와 패키지 설치로 옮기는 방법(이 문서의 「고객 서버에 설치」) |
+  | 개발 서버 | systemd가 없는 서버(이 개발 서버, 컨테이너) | "개발 서버: 직접 배포". 알림과 목록만 |
+
+- **설치**: "지금 업데이트"를 누르면 확인 창을 거쳐, API가 권한 도우미에 `self_update {version}` 작업 하나를 요청합니다. 도우미는 버전이 `vMAJOR.MINOR.PATCH` 꼴인지 확인하고 `systemd-run --unit=nabiman-self-update --collect … /usr/local/bin/nabiman-update --version <버전>`을 실행합니다(되돌리기는 `--rollback`). 별도의 임시 unit이므로 업데이트가 API와 도우미를 재시작해도 끝까지 돕니다. 요청에서 오는 값은 버전 하나뿐이고, 그 버전도 서명이 확인된 색인의 최신 버전과 같아야 합니다. 주소·옵션은 넘길 수 없습니다. 패키지의 서명은 `nabiman-update`가 다시 확인합니다.
+- **필요한 것**: 서비스 모드(`install.sh --mode service`: API는 `nabiman` 사용자, root 작업은 도우미)와 `/etc/nabiman/privileged-system.json`의 `"self_update": true`. 새로 서비스 모드로 설치하면 들어 있고, 이전에 설치한 서버에는 이 줄을 더한 뒤 `systemctl restart nabiman-privileged-helper`를 합니다. **API가 root로 도는 기본 설치(`--mode root`)에서는 화면에서 설치할 수 없습니다**(도우미를 쓰지 않으므로). 화면은 그 이유를 보여 주고, 업데이트는 서버에서 `sudo nabiman-update`로 합니다.
+  - `v1.0.0`의 도우미는 `self_update` 줄이 있는 정책 파일을 읽지 못합니다. `v1.0.0`으로 되돌리기 전에는 그 줄을 지웁니다.
+- **진행**: 단계(받기 → 서명 확인 → 데이터 백업 → 교체 → 재시작 → 정상 확인)를 보여 주고, 서버가 재시작하는 동안에는 "다시 연결하는 중"으로 기다렸다가 결과를 보여 줍니다. 새 버전이 정상으로 올라오지 않으면 `nabiman-update`가 스스로 이전 버전으로 되돌리고, 화면은 그 사실과 이유를 보여 줍니다.
+- **기록**: 누가 언제 어느 버전에서 어느 버전으로 올렸고 어떻게 끝났는지 감사 로그에 남고(요청과 결과 각각), 설정된 알림 채널로도 결과를 보냅니다. 화면의 "업데이트 기록"은 서버에서 직접 실행한 `nabiman-update`도 함께 보여 줍니다.
+
+API(최고관리자 전용): `GET /api/system/update`, `POST /api/system/update/check`, `POST /api/system/update/apply {"component":"core","version":"v1.0.1"}`, `POST /api/system/update/rollback`, `GET /api/system/update/history`.
 
 ## 개발 서버의 지난 배포 정리
 
