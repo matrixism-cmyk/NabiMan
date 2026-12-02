@@ -394,7 +394,7 @@ case "$ACTION" in
             check_running "$prev" || die "$prev does not answer either: check 'journalctl -u $SERVICE'"
             say "$prev is up and answering"
         fi
-        finish done ;;
+        finish "done" ;;
     update)
         [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || die "run as root"
         [ -L "$LIB/current" ] || die "no versioned install in $LIB: install with install.sh first"
@@ -406,7 +406,7 @@ case "$ACTION" in
         # A mirror (or a renamed file) may not hand over another release than the one asked for.
         if [ -n "$RUN_TO" ] && [ "$new" != "$RUN_TO" ]; then die "the package is $new, not the requested $RUN_TO"; fi
         RUN_TO=$new
-        if [ "$new" = "$(current_version)" ]; then say "$new is already current"; finish done; exit 0; fi
+        if [ "$new" = "$(current_version)" ]; then say "$new is already current"; finish "done"; exit 0; fi
         if older_than_current "$new" && [ "$DOWNGRADE" -eq 0 ]; then
             die "$new is older than $(current_version); pass --allow-downgrade (or use --rollback)"
         fi
@@ -415,5 +415,5 @@ case "$ACTION" in
         place "$STAGE/out/nabiman"
         activate "$PLACED"
         prune
-        finish done ;;
+        finish "done" ;;
 esac
