@@ -47,6 +47,8 @@ done
 "$pkg/nabiman-privileged-helper" --version
 "$pkg/nabiman-recovery" --help >/dev/null
 mkdir "$work/data"
+# From its own empty folder: a server started where a ./data/mec.db lies would move that file.
+cd "$work"
 env -i PATH="$PATH" HOME="$work" NABIMAN_CONFIG=none NABIMAN_DATA_DIR="$work/data" NABIMAN_MEC_MODE=mock \
     NABIMAN_STATIC="$pkg/static" NABIMAN_PORT=$port NABIMAN_PASSWORD=local-release-test-password \
     NABIMAN_CLAUDE_SOCKET="$work/claude.sock" TMUX_TMPDIR="$work" \
