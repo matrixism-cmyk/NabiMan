@@ -16,6 +16,8 @@ export interface UpdateRun {
   running: boolean;
   interrupted: boolean;
   requested_by: string | null;
+  /** Where the data snapshot taken before the switch is, when the server says. */
+  snapshot?: string | null;
   stages: UpdateStageAt[];
 }
 

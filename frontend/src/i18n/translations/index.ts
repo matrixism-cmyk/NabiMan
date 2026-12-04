@@ -49,6 +49,7 @@ import firstRun from './first-run';
 import auditChange from './audit-change';
 import license from './license';
 import update from './update';
+import updateShow from './update-show';
 
 export type { Lang };
 export { LANG_LABELS } from '../../shared/i18n';
@@ -58,6 +59,7 @@ const translations: Translations = {
   ...common,
   ...license,
   ...update,
+  ...updateShow,
   ...cron,
   ...processes,
   ...monitoring,

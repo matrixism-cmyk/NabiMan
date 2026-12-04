@@ -1,5 +1,6 @@
 import React from 'react';
 import { useT } from '../../i18n';
+import { acknowledge } from './updatePlayback';
 import { UPDATE_STAGES, UpdateRun } from './updateTypes';
 
 interface Props {
@@ -58,6 +59,8 @@ export default function UpdateProgressView({ run, reconnecting, lost, result, on
 function ResultLine({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void }) {
   const { t } = useT();
   const good = run.stage === 'done';
+  // Seen and put away here too: the staged view does not bring this run up again.
+  const seen = (then: () => void) => () => { acknowledge(run.started_at); then(); };
   const text = good
     ? t(run.action === 'rollback' ? 'update.result.rolledBackManually' : 'update.result.updated', { version: run.to ?? '' })
     : run.stage === 'rolled_back' ? t('update.result.rolled_back', { version: run.from ?? '' })
@@ -69,8 +72,8 @@ function ResultLine({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void 
       {run.error && <p className="update-result-detail">{run.error}</p>}
       {good && <p className="text-secondary">{t('update.reloadHint')}</p>}
       <div className="btn-group">
-        {good && <button type="button" className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>{t('update.reload')}</button>}
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onDismiss}>{t('common.close')}</button>
+        {good && <button type="button" className="btn btn-primary btn-sm" onClick={seen(() => window.location.reload())}>{t('update.reload')}</button>}
+        <button type="button" className="btn btn-secondary btn-sm" onClick={seen(onDismiss)}>{t('common.close')}</button>
       </div>
     </div>
   );

@@ -6,6 +6,8 @@ import { useT } from '../../i18n';
 import ReleaseNotes from './ReleaseNotes';
 import UpdateHistory from './UpdateHistory';
 import UpdateProgressView from './UpdateProgressView';
+import UpdateShow from './UpdateShow';
+import { useUpdateShow } from './useUpdateShow';
 import { useUpdateStatus } from './useUpdateStatus';
 import { UpdateBlocker, UpdateComponent, UpdateStatus, shownTime } from './updateTypes';
 import './update.css';
@@ -14,6 +16,7 @@ import './update.css';
 export default function UpdatePanel() {
   const { t, lang } = useT();
   const watch = useUpdateStatus();
+  const show = useUpdateShow(watch);
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
@@ -48,7 +51,7 @@ export default function UpdatePanel() {
     setAsking(true); setMessage('');
     try {
       const res = await apiPost<UpdateStatus & { blockers?: UpdateBlocker[] }>(path, body);
-      if (res.success && res.data) watch.accept(res.data, true);
+      if (res.success && res.data) { show.reopen(); watch.accept(res.data, true); }
       else {
         const first = res.data?.blockers?.[0];
         setMessage(first ? text(first) : res.message || t('common.error'));
@@ -96,6 +99,7 @@ export default function UpdatePanel() {
       )}
       {data.install.key_error && <p role="alert" className="text-danger">{data.install.key_error}</p>}
 
+      {show.feed && <UpdateShow run={show.feed.run} away={show.feed.away} lost={show.feed.lost} onConfirm={show.confirm} onBackground={show.background} />}
       <UpdateProgressView run={data.progress} reconnecting={watch.reconnecting} lost={watch.lost} result={watch.result} onDismissResult={watch.clearResult} />
 
       <section className="update-section">

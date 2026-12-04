@@ -1,0 +1,144 @@
+/* The staged update view (UpdateShow.tsx): a ring of stages over the page. Colours come from the theme. */
+/* No backdrop blur: with the moving ground it costs most of the frame rate on a machine without a GPU. */
+.ushow.modal-content { width: min(720px, calc(100vw - 24px)); min-width: 0; padding: 20px 28px 18px; overflow-x: hidden; }
+.ushow.modal-content h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+
+.ushow-hero:focus { outline: none; }
+.ushow-hero { position: relative; display: grid; justify-items: center; margin: 0 -28px; padding: 16px 28px 4px; }
+.ushow-hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .9; transition: opacity .6s;
+  background: radial-gradient(closest-side at 50% 44%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 100%); }
+.ushow-done .ushow-hero::before { background: radial-gradient(closest-side at 50% 44%, color-mix(in srgb, var(--success) 17%, transparent), transparent 100%); }
+.ushow-failed .ushow-hero::before, .ushow-rolled_back .ushow-hero::before, .ushow-restart .ushow-hero::before { opacity: .25; }
+.ushow-field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
+
+/* The ring */
+.ushow-scene { will-change: transform; position: relative; width: clamp(156px, 30vh, 224px); height: auto; overflow: visible; color: var(--text); }
+.ushow-seg { fill: none; stroke: var(--track); stroke-width: 7; stroke-linecap: round; transition: stroke .4s, opacity .4s; }
+.ushow-seg.is-done, .ushow-seg.is-now { stroke: var(--primary); }
+.ushow-seg.is-bad { stroke: var(--danger); }
+.is-failed .ushow-seg.is-done, .is-rolled_back .ushow-seg.is-done { stroke: var(--text-secondary); opacity: .55; }
+.is-animated .ushow-seg.is-now { animation: ushow-now 1.1s ease-in-out infinite; }
+.ushow-seal { fill: none; stroke: var(--success); stroke-width: 7; stroke-dasharray: 1; }
+.is-animated .ushow-seal { animation: ushow-draw .7s cubic-bezier(.6, 0, .2, 1) both; }
+.ushow-ray { fill: none; stroke: var(--success); stroke-width: 3; stroke-linecap: round; opacity: 0; animation: ushow-ray .85s .55s ease-out both; }
+
+/* The picture inside it */
+.ushow-line { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.ushow-faint { stroke: var(--text-secondary); opacity: .5; }
+.ushow-accent { stroke: var(--primary); }
+.ushow-solid, .ushow-stamp-disc { fill: var(--surface); }
+.is-animated .ushow-glyph { transform-origin: 120px 120px; animation: ushow-in .3s ease-out both; }
+
+.ushow-packet { fill: var(--primary); }
+.ushow-fill-level { stroke: var(--primary); }
+.is-animated .ushow-packet { animation: ushow-drop .9s cubic-bezier(.5, 0, .9, .6) infinite both; }
+.is-animated .ushow-packet:nth-of-type(2) { animation-delay: .3s; }
+.is-animated .ushow-packet:nth-of-type(3) { animation-delay: .6s; }
+.is-animated .ushow-fill-level { animation: ushow-now .9s ease-in-out infinite; }
+
+.ushow-signature { stroke-dasharray: 1; }
+.is-animated .ushow-signature { animation: ushow-sign 1.5s ease-in-out infinite; }
+.ushow-stamp { transform-box: fill-box; transform-origin: center; }
+.is-animated .ushow-stamp { animation: ushow-stamp 1.5s cubic-bezier(.3, 1.5, .5, 1) infinite; }
+
+.ushow-copy { transform: translate(18px, -14px); opacity: .9; }
+.is-animated .ushow-copy { animation: ushow-copy 1.5s ease-out infinite; }
+.ushow-flash { fill: currentColor; opacity: 0; }
+.is-animated .ushow-flash { animation: ushow-flash 1.5s ease-out infinite; }
+
+.ushow-block { fill: var(--primary); }
+.ushow-swap { transform-origin: 120px 120px; }
+.is-animated .ushow-swap { animation: ushow-swap 1.6s cubic-bezier(.7, 0, .3, 1) infinite; }
+
+.ushow-echo { fill: none; stroke: var(--primary); stroke-width: 2; opacity: 0; transform-origin: 120px 120px; }
+.is-animated .ushow-echo { animation: ushow-echo 2.4s ease-out infinite; }
+.is-animated .ushow-echo-late { animation-delay: 1.2s; }
+.is-animated .ushow-power { animation: ushow-breathe 2.4s ease-in-out infinite; }
+
+.is-animated .ushow-beat { stroke-dasharray: .34 1; animation: ushow-beat 1.1s linear infinite; }
+
+.ushow-check { stroke: var(--success); stroke-width: 11; stroke-dasharray: 1; }
+.is-animated .ushow-check { animation: ushow-draw .45s .4s cubic-bezier(.6, 0, .2, 1) both; }
+.ushow-end-mark { stroke: var(--danger); stroke-width: 9; }
+.is-rolled_back .ushow-end-mark { stroke: var(--warning); }
+.ushow-dot { fill: var(--text-secondary); }
+.is-animated .ushow-dot { animation: ushow-now 1.2s ease-in-out infinite; }
+.is-animated .ushow-dot:nth-of-type(2) { animation-delay: .2s; }
+.is-animated .ushow-dot:nth-of-type(3) { animation-delay: .4s; }
+
+@keyframes ushow-now { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes ushow-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ushow-in { from { opacity: 0; transform: scale(.84); } }
+@keyframes ushow-ray { 0% { transform: translateY(14px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-12px); opacity: 0; } }
+@keyframes ushow-drop { 0% { transform: translateY(-16px); opacity: 0; } 20%, 78% { opacity: 1; } 100% { transform: translateY(76px); opacity: 0; } }
+@keyframes ushow-sign { 0% { stroke-dashoffset: 1; } 40%, 100% { stroke-dashoffset: 0; } }
+@keyframes ushow-stamp { 0%, 38% { transform: scale(1.7); opacity: 0; } 54%, 100% { transform: scale(1); opacity: 1; } }
+@keyframes ushow-copy { 0%, 30% { transform: translate(0, 0); opacity: 0; } 36% { opacity: .9; } 70%, 100% { transform: translate(18px, -14px); opacity: .9; } }
+@keyframes ushow-flash { 0%, 22% { opacity: 0; } 28% { opacity: .3; } 48%, 100% { opacity: 0; } }
+@keyframes ushow-swap { 0%, 8% { transform: rotate(0); } 46%, 58% { transform: rotate(180deg); } 96%, 100% { transform: rotate(360deg); } }
+@keyframes ushow-echo { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes ushow-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@keyframes ushow-beat { from { stroke-dashoffset: .34; } to { stroke-dashoffset: -1; } }
+@keyframes ushow-flow { to { stroke-dashoffset: -9; } }
+
+/* The two versions: the one in use is solid, the other an outline */
+.ushow-versions { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; margin: 8px 0 0;
+  font-size: clamp(30px, 8.4vw, 56px); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; font-variant-numeric: tabular-nums; }
+.ushow-ver { color: var(--text); -webkit-text-stroke: 1.5px transparent; overflow-wrap: anywhere; transition: color .5s, -webkit-text-stroke-color .5s, opacity .5s; }
+.is-before .is-to, .is-after .is-from, .is-undone .is-to { color: transparent; -webkit-text-stroke-color: var(--text-secondary); }
+.is-after .is-from { opacity: .6; }
+.is-undone .is-to { text-decoration: line-through; text-decoration-color: var(--text-secondary); text-decoration-thickness: 2px; }
+.is-unsure .ushow-ver { color: var(--text-secondary); }
+.ushow-arrow { flex: none; width: .95em; height: auto; fill: none; stroke: var(--text-secondary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ushow:not(.is-ended) .ushow-arrow-line { stroke-dasharray: 4 5; animation: ushow-flow .6s linear infinite; }
+
+/* What is happening, in words */
+.ushow-now { display: grid; align-content: start; justify-items: center; gap: 4px; min-height: 104px; margin: 14px 0 0; text-align: center; }
+.ushow-now strong { font-size: 17px; }
+.ushow-now span { max-width: 34em; color: var(--text-secondary); font-size: 14px; word-break: keep-all; text-wrap: balance; }
+.ushow-lost { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--danger); background: var(--danger-soft); font-size: 13.5px; overflow-wrap: anywhere; }
+.ushow-end { display: grid; align-content: start; justify-items: center; gap: 6px; min-height: 104px; margin-top: 14px; text-align: center; }
+.ushow-headline { margin: 0; font-size: 20px; font-weight: 700; }
+.ushow-end.is-done .ushow-headline { color: var(--success-strong); }
+.ushow-line-text { margin: 0; max-width: 38em; word-break: keep-all; text-wrap: balance; color: var(--text-secondary); font-size: 14px; overflow-wrap: anywhere; }
+.ushow-line-text code { display: inline-block; font-size: 12.5px; overflow-wrap: anywhere; }
+.ushow-detail { width: 100%; max-width: 560px; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-alt); font-size: 13px; text-align: left; }
+.ushow-detail summary { cursor: pointer; color: var(--text-secondary); }
+.ushow-detail p { margin: 8px 0 2px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ushow-confirm { min-width: 148px; padding: 10px 22px; font-size: 15px; }
+.ushow-confirm:focus-visible, .ushow-background:focus-visible, .ushow-detail summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+/* The stages as a line of stops, with how long each really took */
+.ushow-rail { display: grid; grid-template-columns: repeat(var(--ushow-stops), minmax(0, 1fr)); margin: 18px 0 0; padding: 16px 0 0; border-top: 1px solid var(--border); list-style: none; }
+.ushow-stop { position: relative; display: grid; align-content: start; justify-items: center; gap: 3px; padding: 0 4px; color: var(--text-secondary); font-size: 12.5px; text-align: center; }
+.ushow-stop::before { content: ''; position: absolute; top: 4px; right: 50%; width: 100%; height: 2px; background: var(--track); transition: background .4s; }
+.ushow-stop:first-child::before { display: none; }
+.ushow-stop-mark { position: relative; z-index: 1; box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--track); border-radius: 50%; background: var(--surface); transition: background .4s, border-color .4s, box-shadow .4s; }
+.ushow-stop.is-done::before, .ushow-stop.is-current::before, .ushow-stop.is-bad::before { background: var(--primary); }
+.ushow-stop.is-done .ushow-stop-mark { border-color: var(--primary); background: var(--primary); }
+.ushow-stop.is-current { color: var(--text); font-weight: 600; }
+.ushow-stop.is-current .ushow-stop-mark { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 28%, transparent); }
+.ushow-stop.is-bad { color: var(--danger-strong); }
+.ushow-stop.is-bad .ushow-stop-mark { border-color: var(--danger); background: var(--danger); }
+.ushow-stop-name { overflow-wrap: anywhere; }
+.ushow-stop-time { min-height: 1.3em; font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.ushow-foot.is-end { justify-content: center; }
+.ushow-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-top: 14px; color: var(--text-secondary); font-size: 12.5px; }
+.ushow-background { padding: 4px 2px; border: none; background: none; color: var(--text-secondary); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ushow-background:hover { color: var(--text); }
+
+@media (max-width: 520px) {
+  .ushow.modal-content { padding: 16px 16px 14px; }
+  .ushow-hero { margin: 0 -16px; padding: 10px 16px 2px; }
+  .ushow-scene { width: clamp(132px, 24vh, 188px); }
+  .ushow-now, .ushow-end { min-height: 84px; }
+  .ushow-rail { grid-template-columns: 1fr; row-gap: 7px; margin-top: 14px; padding-top: 12px; }
+  .ushow-stop { grid-template-columns: 10px 1fr auto; align-items: center; justify-items: start; gap: 10px; font-size: 13px; text-align: left; }
+  .ushow-stop::before { top: auto; right: auto; bottom: 50%; left: 8px; width: 2px; height: calc(100% + 7px); }
+  .ushow-stop-time { min-height: 0; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ushow *, .ushow *::before { animation: none !important; }
+  .ushow-ray { display: none; }
+}

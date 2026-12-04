@@ -144,6 +144,10 @@ it('updating asks first, shows the stages, reconnects through the restart and th
   await act(async () => {});
   expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('v1.0.1 버전으로 업데이트할까요?'));
   expect(apiPost).toHaveBeenCalledWith('/api/system/update/apply', { component: 'core', version: 'v1.0.1' });
+  // The staged view opens over the page; put aside, the plain list underneath carries on.
+  expect(screen.getByRole('dialog')).toHaveTextContent('나비맨 업데이트 설치');
+  fireEvent.click(screen.getByRole('button', { name: '배경에서 계속' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.getByText(/v1\.0\.0 → v1\.0\.1 업데이트/)).toBeInTheDocument();
   expect(screen.getByText('요청: admin', { exact: false })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '지금 업데이트' })).toBeDisabled();
@@ -178,6 +182,7 @@ it('an update that rolled itself back says so, with the reason', async () => {
   answers(new Error('Failed to fetch'), status({ last_run: run({ stage: 'rolled_back', running: false, error: 'v1.0.1 did not come up healthy within 60s; rolled back to v1.0.0, which answers' }) }));
   fireEvent.click(screen.getByRole('button', { name: '지금 업데이트' }));
   await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: '배경에서 계속' }));
   await tick(); await tick();
   const alert = screen.getByRole('alert');
   expect(alert).toHaveTextContent('새 버전이 정상으로 올라오지 않아 이전 버전(v1.0.0)으로 되돌렸습니다.');

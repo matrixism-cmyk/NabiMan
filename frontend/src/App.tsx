@@ -38,7 +38,8 @@ import { injectFeedbackWidget, useBranding } from './shared/branding/branding';
 
 /** Parse the URL hash (#category/tab) into a valid cat/tab pair, or null. */
 function parseHash(): { cat: Category; tab: Tab } | null {
-  const [catKey, tabKey] = window.location.hash.replace(/^#/, '').split('/');
+  // Anything after "?" belongs to the panel (a preview mode), not to the view.
+  const [catKey, tabKey] = window.location.hash.replace(/^#/, '').split('?')[0].split('/');
   // The terminal and the fleet summary now live inside the remote workspace.
   if ((catKey === 'system' && tabKey === 'terminal') || (catKey === 'dashboard' && tabKey === 'multiserver')) {
     return { cat: 'remote', tab: 'remote' };
@@ -82,7 +83,7 @@ function App() {
   useEffect(() => {
     if (standalone || isStandaloneRemote()) return;
     const next = `#${activeCat}/${activeTab}`;
-    if (window.location.hash !== next) window.history.replaceState(null, '', next);
+    if (window.location.hash.split('?')[0] !== next) window.history.replaceState(null, '', next);
   }, [activeCat, activeTab, standalone]);
 
   // Ctrl/Cmd+K opens the command palette from anywhere.
