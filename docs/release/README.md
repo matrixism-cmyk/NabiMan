@@ -399,7 +399,7 @@ PREFIX/releases/current/packaging/nabiman-managed-setup --prefix PREFIX \
    supervisor 설정(`[program:nabiman]`)은 고칠 것이 없습니다(`startsecs=5`라 바로 죽는 버전은 시작 실패로 잡힙니다).
 4. **재시작**: `supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman`. 열려 있는 터미널 세션은 평소 재시작처럼 유지됩니다.
 5. **확인.** 시스템 → 나비맨 업데이트에서 설치 형태가 "패키지 설치(systemd 없이: 컨테이너·supervisor)", 설치 위치가 `/workspace/nabiman/releases`, 설치된 버전에 `dev-<커밋>`(현재), 그리고 "개발 빌드" 표시가 보여야 합니다. `GET /api/system/update`의 `install.mode`가 `managed`, `apply.blockers`에 `no_updater`·`settings`가 없어야 합니다. "지금 확인"을 눌러 색인 확인이 되는지 봅니다.
-6. **RESTART_CMD 시험**(선택, 서버가 한 번 재시작됨): 되돌릴 버전이 생긴 뒤 `sudo /workspace/nabiman/nabiman-update --list`로 배치를 읽는지 확인합니다. 실제 업데이트는 다음 릴리스가 나왔을 때 단추로 합니다.
+6. **명령으로도 확인**: `sudo /workspace/nabiman/nabiman-update --list`가 `dev-<커밋> (current)`를 보여 주면 배치를 제대로 읽는 것입니다(아무것도 바꾸지 않음). 실제 업데이트는 다음 릴리스가 나왔을 때 단추로 합니다. 그 전에 재시작 명령까지 시험해 보려면 개발 빌드를 한 번 더 넣은 뒤(아래) `sudo /workspace/nabiman/nabiman-update --rollback`을 해 봅니다(직전 폴더로 바꾸고, 재시작하고, 정상 확인까지 함).
 
 **그 뒤의 개발 빌드 배포.** `bin/nabiman-server`와 `static` 링크를 바꾸는 대신:
 ```sh

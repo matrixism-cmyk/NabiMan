@@ -63,6 +63,7 @@ fn the_updater_outlives_the_killed_process_group_of_the_server_that_started_it()
     wait_for("the stand-in to finish", || dir.join("finished").exists());
 
     let log = fs::read_to_string(dir.join("state/update.log")).unwrap();
+    assert!(log.starts_with("=== 20") && log.lines().next().unwrap().ends_with(&format!("updater.sh --conf {} --version v1.0.1", dir.join("update.conf").display())), "{log}");
     assert!(log.contains(&format!("args: --conf {} --version v1.0.1\n", dir.join("update.conf").display())), "{log}");
     assert!(log.contains("LC_ALL=C ") && log.contains(" PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ") && log.ends_with("finished\n"), "{log}");
     assert!(!log.contains(DIR_VAR) && !log.contains("CARGO") && !log.contains("HOME="), "nothing of the caller's environment: {log}");
@@ -98,6 +99,6 @@ fn a_start_that_cannot_happen_is_reported_and_a_big_log_is_set_aside() {
     let missing = Step { program: dir.join("no-such-updater"), args: vec![] };
     assert!(spawn_detached(&missing, &log).is_err());
     assert_eq!(fs::metadata(dir.join("update.log.1")).unwrap().len(), LOG_MAX + 1);
-    assert_eq!(fs::metadata(&log).unwrap().len(), 0);
+    assert!(fs::read_to_string(&log).unwrap().starts_with("=== 20"), "a new log, with the header of the run that could not start");
     fs::remove_dir_all(&dir).unwrap();
 }

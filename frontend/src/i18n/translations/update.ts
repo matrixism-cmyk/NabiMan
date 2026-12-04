@@ -17,6 +17,7 @@ const t: Translations = {
   'update.mode.packaged': { ko: '패키지 설치', en: 'Package install', ja: 'パッケージインストール' },
   'update.mode.managed': { ko: '패키지 설치(systemd 없이: 컨테이너·supervisor)', en: 'Package install (no systemd: container, supervisor)', ja: 'パッケージインストール（systemd なし: コンテナー・supervisor）' },
   'update.layout': { ko: '설치 위치', en: 'Installed in', ja: 'インストール先' },
+  'update.layout.running': { ko: '실행 중인 폴더', en: 'running from', ja: '実行中のフォルダー' },
   'update.devBuild': { ko: '개발 빌드: 릴리스보다 앞선 빌드일 수 있습니다.', en: 'Development build: it may be ahead of the release.', ja: '開発ビルド: リリースより新しいビルドの可能性があります。' },
   'update.devBuild.same': {
     ko: '이 빌드가 알리는 버전({version})은 최신 릴리스와 같아서 새 버전으로 알리지 않습니다.',
@@ -24,12 +25,12 @@ const t: Translations = {
     ja: 'このビルドが示すバージョン（{version}）は最新リリースと同じため、新バージョンとして通知しません。',
   },
   'update.devBuild.newer': {
-    ko: '더 새로운 릴리스 {version}이 있습니다. 설치하면 이 개발 빌드가 릴리스로 바뀝니다.',
+    ko: '더 새로운 릴리스가 있습니다: {version}. 설치하면 이 개발 빌드가 릴리스로 바뀝니다.',
     en: 'A newer release, {version}, is available. Installing it replaces this development build with the release.',
     ja: 'より新しいリリース {version} があります。インストールすると、この開発ビルドはリリースに置き換わります。',
   },
   'update.devBuild.confirm': {
-    ko: '지금 실행 중인 것은 개발 빌드입니다. 릴리스 {version}을 설치하면 개발 빌드가 릴리스로 바뀌고, 개발 빌드에만 있던 변경은 사라집니다. "이전 버전으로 되돌리기"로 개발 빌드로 돌아올 수 있습니다.',
+    ko: '지금 실행 중인 것은 개발 빌드입니다. 릴리스({version})를 설치하면 개발 빌드가 릴리스로 바뀌고, 개발 빌드에만 있던 변경은 사라집니다. "이전 버전으로 되돌리기"로 개발 빌드로 돌아올 수 있습니다.',
     en: 'A development build is running. Installing release {version} replaces it, and changes that exist only in the development build are gone. "Roll back to the previous version" returns to the development build.',
     ja: '現在動作しているのは開発ビルドです。リリース {version} をインストールすると開発ビルドはリリースに置き換わり、開発ビルドだけにあった変更はなくなります。「前のバージョンに戻す」で開発ビルドに戻れます。',
   },

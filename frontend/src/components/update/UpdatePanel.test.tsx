@@ -247,14 +247,15 @@ it('a development build says so, keeps the button for a newer release, and the q
   answers(status({ install: managedInstall(), current: { ...status().current, dev_build: true, dev_build_reason: 'directory', directory: 'dev-230dc32' } }));
   await show();
   const notice = screen.getByText('개발 빌드: 릴리스보다 앞선 빌드일 수 있습니다.').closest('p') as HTMLElement;
-  expect(notice).toHaveTextContent('dev-230dc32');
-  expect(notice).toHaveTextContent('더 새로운 릴리스 v1.0.1이 있습니다. 설치하면 이 개발 빌드가 릴리스로 바뀝니다.');
+  expect(screen.getByText('dev-230dc32')).toBeInTheDocument();
+  expect(screen.getByText(/실행 중인 폴더/)).toHaveTextContent('/workspace/nabiman/releases');
+  expect(notice).toHaveTextContent('더 새로운 릴리스가 있습니다: v1.0.1. 설치하면 이 개발 빌드가 릴리스로 바뀝니다.');
   (apiPost as jest.Mock).mockResolvedValue({ success: false, message: 'no', data: null });
   fireEvent.click(screen.getByRole('button', { name: '지금 업데이트' }));
   await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/system/update/apply', { component: 'core', version: 'v1.0.1' }));
   const question = (window.confirm as jest.Mock).mock.calls[0][0] as string;
   expect(question).toContain('v1.0.1 버전으로 업데이트할까요?');
-  expect(question).toContain('지금 실행 중인 것은 개발 빌드입니다. 릴리스 v1.0.1을 설치하면 개발 빌드가 릴리스로 바뀌고');
+  expect(question).toContain('지금 실행 중인 것은 개발 빌드입니다. 릴리스(v1.0.1)를 설치하면 개발 빌드가 릴리스로 바뀌고');
 });
 
 it('a development build that reports the newest release shows no update, no button and no new-version wording', async () => {

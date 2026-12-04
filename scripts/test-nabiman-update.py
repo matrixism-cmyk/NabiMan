@@ -199,8 +199,8 @@ PORT={self.port} setsid {self.prefix}/usr/local/bin/nabiman-server >/dev/null 2>
   s=self.state();self.assertEqual((s['action'],s['stage'],s['from'],s['to'],[x['stage'] for x in s['stages']]),('update','done','v5.0.0','v5.1.0',['download','verify','backup','switch','restart','health','done']))
   snapshot=pathlib.Path(s['snapshot']);self.assertEqual(snapshot.parent,state/'snapshots');self.assertEqual((snapshot/'nabiman-state-fixture.tar.gz').read_text(),'["managed"]')
   self.assertTrue((state/'lock').exists());self.assertEqual(self.history(),[s])
-  # A version that exits at once: the loop cannot keep it up, the updater goes back by itself (its restart command fails on the way: the server is already gone).
-  r=update('--archive',self.build('v5.2.0-bad'),'--allow-downgrade');self.assertNotEqual(r.returncode,0);self.assertIn('rolled back to v5.1.0',r.stderr);self.assertIn('the restart command failed',r.stdout)
+  # A version that exits at once: the loop cannot keep it up, and the updater goes back by itself.
+  r=update('--archive',self.build('v5.2.0-bad'),'--allow-downgrade');self.assertNotEqual(r.returncode,0);self.assertIn('rolled back to v5.1.0',r.stderr)
   self.assertEqual((os.readlink(lib/'current'),os.readlink(lib/'previous')),('v5.1.0','v5.0.0'));self.assertTrue(up('v5.1.0'))
   s=self.state();self.assertEqual((s['stage'],s['to']),('rolled_back','v5.2.0-bad'));self.assertIn('did not come up healthy',s['error'])
   # One at a time, here too.
@@ -217,9 +217,13 @@ PORT={self.port} setsid {self.prefix}/usr/local/bin/nabiman-server >/dev/null 2>
   listing=self.managed(opt/'nabiman-update','--list').stdout;self.assertIn('dev-abc1234 (current)',listing);self.assertIn('v5.1.2 (previous)',listing)
   # Between two releases the order still holds.
   r=update('--archive',self.build('v5.1.2'));self.assertEqual(r.returncode,0,r.stderr);r=update('--archive',self.build('v5.1.1'));self.assertNotEqual(r.returncode,0);self.assertIn('older than',r.stderr)
+  # A restart command that reports failure (supervisorctl after a spawn error) is not the end: what answers decides.
+  (opt/'update.conf').write_text(before.replace('--restart\n',"--restart; exit 7\n"))
+  r=update('--archive',self.build('v5.3.0'));self.assertEqual(r.returncode,0,r.stdout+r.stderr);self.assertIn('the restart command failed',r.stdout);self.assertEqual(os.readlink(lib/'current'),'v5.3.0');self.assertTrue(up('v5.3.0'))
+  r=update('--archive',self.build('v5.3.1-bad'),'--allow-downgrade');self.assertNotEqual(r.returncode,0);self.assertIn('rolled back to v5.3.0',r.stderr);self.assertEqual(os.readlink(lib/'current'),'v5.3.0');self.assertTrue(up('v5.3.0'))
   # Without a restart command nothing is downloaded or switched; a relative path in the file is refused.
   (opt/'update.conf').write_text(before.replace('RESTART_CMD=','#RESTART_CMD='))
-  r=update('--archive',self.build('v5.4.0'));self.assertNotEqual(r.returncode,0);self.assertIn('no RESTART_CMD',r.stderr);self.assertEqual(os.readlink(lib/'current'),'v5.1.2')
+  r=update('--archive',self.build('v5.4.0'));self.assertNotEqual(r.returncode,0);self.assertIn('no RESTART_CMD',r.stderr);self.assertEqual(os.readlink(lib/'current'),'v5.3.0')
   (opt/'update.conf').write_text(before.replace(f'LIB_DIR={lib}','LIB_DIR=releases'));r=update('--list');self.assertNotEqual(r.returncode,0);self.assertIn('must be absolute',r.stderr)
   # Everything it wrote is under the prefix (and the data was only read).
   self.assertEqual((list((self.dir/'home').iterdir()),(data/'users.json').read_text(),sorted(p.name for p in data.iterdir())),([],'["managed"]',['users.json']))

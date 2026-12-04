@@ -92,17 +92,17 @@ export default function UpdatePanel() {
         <div className="info-item"><span className="info-label">{t('update.installedVersion')}</span><span className="info-value"><code>{data.current.version}</code></span></div>
         <div className="info-item"><span className="info-label">{t('update.commit')}</span><span className="info-value"><code>{data.current.commit}</code></span></div>
         <div className="info-item"><span className="info-label">{t('update.installKind')}</span><span className="info-value">{t(`update.mode.${data.install.mode}`)}</span></div>
-        {data.install.mode === 'managed' && layout && (
-          <div className="info-item"><span className="info-label">{t('update.layout')}</span>
-            <span className="info-value"><code>{layout.lib_dir}</code>{layout.conf ? <> · <code>{layout.conf}</code></> : null}</span></div>
-        )}
         <div className="info-item"><span className="info-label">{t('update.lastCheck')}</span>
           <span className="info-value">{last ? shownTime(last.checked_at) : t('update.neverChecked')}</span></div>
       </div>
+      {data.install.mode === 'managed' && layout && (
+        <p className="text-secondary update-hint update-layout">{t('update.layout')}: <code>{layout.lib_dir}</code>
+          {data.current.directory ? <> · {t('update.layout.running')} <code>{data.current.directory}</code></> : null}
+          {layout.conf ? <> · <code>{layout.conf}</code></> : null}</p>
+      )}
       {data.current.dev_build && (
         <p className="update-hint update-dev-build" role="note">
           <strong>{t('update.devBuild')}</strong>
-          {data.current.directory && data.current.directory !== data.current.version ? <> <code>{data.current.directory}</code></> : null}
           {' '}{t(latest?.newer ? 'update.devBuild.newer' : 'update.devBuild.same', { version: latest?.version ?? data.current.version })}
         </p>
       )}

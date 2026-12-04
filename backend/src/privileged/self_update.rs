@@ -70,7 +70,9 @@ fn open_log(log: &Path) -> io::Result<fs::File> {
 /// terminal, no process group, no open file (the standard library opens
 /// everything close-on-exec), so it lives on when the caller is stopped.
 pub fn spawn_detached(step: &Step, log: &Path) -> io::Result<u32> {
-    let out = open_log(log)?;
+    let mut out = open_log(log)?;
+    // The log is appended to: say where each run begins.
+    let _ = io::Write::write_all(&mut out, format!("=== {} {} {}\n", chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true), step.program.display(), step.args.join(" ")).as_bytes());
     let err = out.try_clone()?;
     let mut command = Command::new(&step.program);
     command.args(&step.args).env_clear()
