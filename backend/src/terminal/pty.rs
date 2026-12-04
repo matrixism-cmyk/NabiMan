@@ -106,6 +106,10 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for NoticeSocket {
 
 impl WsBridge {
     fn check_access(&self, ctx: &mut ws::WebsocketContext<Self>) -> bool {
+        // Already closed: a timer catching up must not send a second Close.
+        if super::ws_close::ended(ctx) {
+            return false;
+        }
         if self.grant.as_ref().is_some_and(|g| !g.valid())
             || self.grant.as_ref().is_some_and(|g| {
                 self.store
@@ -122,11 +126,11 @@ impl WsBridge {
                     &self.tmux_name,
                 ))
         {
-            ctx.close(Some(ws::CloseReason {
+            let reason = ws::CloseReason {
                 code: ws::CloseCode::Policy,
                 description: Some("Terminal access revoked or expired".into()),
-            }));
-            ctx.stop();
+            };
+            super::ws_close::close_once(ctx, Some(reason));
             return false;
         }
         true
@@ -338,8 +342,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for WsBridge {
             Ok(ws::Message::Ping(msg)) => ctx.pong(&msg),
             Ok(ws::Message::Close(_)) => ctx.stop(),
             Err(_) => {
-                ctx.close(Some(ws::CloseCode::Protocol.into()));
-                ctx.stop();
+                super::ws_close::close_once(ctx, Some(ws::CloseCode::Protocol.into()));
             }
             _ => {}
         }

@@ -59,7 +59,9 @@ const { chromium } = require('playwright');
       await wait(() => watcher.session === owner.session && watcher.text.includes('OWNER-OLD-ID'), 'Explicit account sharing failed');
       const share = (await api('/api/terminal/sessions/' + owner.session + '/share-link', 'POST', { expires_in_secs: 3600 }, oldToken)).value.data.token;
       check((await api('/api/users/' + oldId, 'DELETE')).value.success, 'Owner deletion failed');
-      await wait(() => owner.closed === 1008 && watcher.closed === 1008, 'Deleted owner kept owner or account-shared attachment');
+      await wait(() => owner.closed !== null && watcher.closed !== null, 'Deleted owner kept owner or account-shared attachment');
+      // 1008 and nothing else: a second frame after the server's Close makes the browser report 1006, and the terminal retry instead of saying why.
+      check(owner.closed === 1008 && watcher.closed === 1008, 'Deleted owner attachments closed without the revoked code 1008: owner ' + owner.closed + ', account-shared ' + watcher.closed);
       check(local.closed === null, 'Owner deletion closed an unrelated administrator shell');
       check((await api('/api/users', 'POST', { username: 'reused', password: f.password, role: 'admin' })).value.success, 'Same-name replacement creation failed');
       users = (await api('/api/users')).value.data; const newId = users.find(u => u.username === 'reused').id;

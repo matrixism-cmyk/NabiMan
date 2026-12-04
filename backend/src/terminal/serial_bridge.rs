@@ -92,8 +92,7 @@ impl Actor for SerialBridge {
         });
         ctx.run_interval(CHECK_EVERY, |act, ctx| {
             if act.started.elapsed() > LONGEST {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         });
         if self.session.is_some() {
@@ -101,11 +100,11 @@ impl Actor for SerialBridge {
                 let Some(scope) = &act.session else { return };
                 if !scope.grant.valid() || !session_admits(&scope.store, &scope.sid, &scope.grant) {
                     log_info!("serial", "session or its access is gone", link = act.link, session = scope.sid);
-                    ctx.close(Some(ws::CloseReason {
+                    let reason = ws::CloseReason {
                         code: ws::CloseCode::Policy,
                         description: Some("session closed or access revoked".into()),
-                    }));
-                    ctx.stop();
+                    };
+                    super::ws_close::close_once(ctx, Some(reason));
                 }
             });
         }
@@ -162,13 +161,11 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for SerialBridge {
             Ok(ws::Message::Ping(p)) => ctx.pong(&p),
             Ok(ws::Message::Close(reason)) => {
                 log_info!("serial", "browser closed the socket", link = self.link, reason = format!("{reason:?}"));
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
             Err(e) => {
                 log_warn!("serial", "socket error", link = self.link, error = e);
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
             _ => {}
         }
@@ -181,8 +178,7 @@ impl Handler<FromSocat> for SerialBridge {
         match msg {
             FromSocat::Data(b) => ctx.binary(b),
             FromSocat::Closed => {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         }
     }

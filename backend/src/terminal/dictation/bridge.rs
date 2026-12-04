@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use actix::{Actor, ActorContext, AsyncContext, Handler, Message, StreamHandler};
+use actix::{Actor, AsyncContext, Handler, Message, StreamHandler};
 use actix_web::{web, HttpRequest, HttpResponse};
 use actix_web_actors::ws;
 use futures::{SinkExt, StreamExt};
@@ -79,9 +79,11 @@ impl Dictation {
         }
     }
     fn fail(&mut self, ctx: &mut ws::WebsocketContext<Self>, message: &str) {
+        if crate::terminal::ws_close::ended(ctx) {
+            return;
+        }
         ctx.text(serde_json::json!({ "type": "error", "message": message }).to_string());
-        ctx.close(None);
-        ctx.stop();
+        crate::terminal::ws_close::close_once(ctx, None);
     }
 }
 
@@ -198,8 +200,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for Dictation {
             Ok(ws::Message::Ping(p)) => ctx.pong(&p),
             Ok(ws::Message::Close(_)) | Err(_) => {
                 self.send(WsMessage::Close(None));
-                ctx.close(None);
-                ctx.stop();
+                crate::terminal::ws_close::close_once(ctx, None);
             }
             _ => {}
         }
@@ -213,8 +214,7 @@ impl Handler<FromVoice> for Dictation {
             FromVoice::Text(text) => ctx.text(text),
             FromVoice::Closed(Some(reason)) => self.fail(ctx, &reason),
             FromVoice::Closed(None) => {
-                ctx.close(None);
-                ctx.stop();
+                crate::terminal::ws_close::close_once(ctx, None);
             }
         }
     }
