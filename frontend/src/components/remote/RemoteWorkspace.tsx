@@ -1,43 +1,36 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApi, apiPost } from '../../shared/api/useApi';
-import { RemoteServer, RemoteServerStatus } from './remoteTypes';
+import { useApi } from '../../shared/api/useApi';
+import { RemoteServer } from './remoteTypes';
 import { useT } from '../../shared/i18n';
-import TerminalView, { TerminalStatus, TerminalTarget, TerminalViewHandle } from '../terminal/TerminalView';
+import TerminalView, { TerminalStatus, TerminalViewHandle } from '../terminal/TerminalView';
 import { useSessionTerminalSettings } from '../terminal/sessionSettings';
 import { useTerminalWindows } from '../terminal/TerminalWindows';
 import { useSessionEnd } from './useSessionEnd';
 import { paneEnded, pruneSessionZooms, startFresh } from '../terminal/terminalStorage';
 import TerminalSettingsModal from '../terminal/TerminalSettingsModal';
 import ShareDialog from '../terminal/ShareDialog';
-import ShareLinksPanel from '../terminal/ShareLinksPanel';
 import MobileKeyBar from '../terminal/MobileKeyBar';
-import { SshKeyPanel } from './SshKeyComponents';
-import MultiServerDashboard from './MultiServerDashboard';
 import ServerForm from './ServerForm';
-import { ServerStatusView, ServerExecView, ServerSettingsView } from './ServerDetail';
-import SessionsView, { SessionInfo } from './SessionsView';
-import ClaudeStartDialog from './ClaudeStartDialog';
+import type { SessionInfo } from './SessionsView';
 import TargetSessionsView from './TargetSessionsView';
-import { installPanelZoom, zoomStyle } from './panelZoom';
+import { installPanelZoom } from './panelZoom';
 import TargetRail from './TargetRail';
 import AdhocConnect from './AdhocConnect';
 import ConnectCard from './ConnectCard';
-import ConsoleArea from './ConsoleArea';
-import RwView from './RwView';
-import { VmConsole } from './vncApi';
-import { useConsoleActions } from './useConsoleActions';
+import type { VmConsole } from './vncApi';
 import TerminalWithFiles, { filesScope } from './TerminalWithFiles';
-import RemoteSettingsView from './RemoteSettingsView';
-import RecordingsView from './RecordingsView';
-import SerialView from './SerialView';
-import { useSerialWorkspace } from './useSerialWorkspace';
 import WorkspaceActions from './WorkspaceActions';
 import { useCompact, useFullScreenPane, useMobilePane } from './useCompact';
 import WorkspaceTabs, { viewFor } from './WorkspaceTabs';
-import FilesView from './FilesView';
-import ProtocolBadges from './ProtocolBadges';
-import { addressOf, hasFiles, hasTerminal } from './protocols';
+import { hasTerminal } from './protocols';
 import { useTargetActions } from './useTargetActions';
+import { useSessionOpeners } from './useSessionOpeners';
+import { adhocKey, AdhocTarget, describeTarget } from './workspaceTarget';
+import WorkspaceTitle from './WorkspaceTitle';
+import ConsoleViews, { ConsoleViewsHandle } from './views/ConsoleViews';
+import OverviewViews from './views/OverviewViews';
+import { SerialKeeper } from './views/SerialViews';
+import ServerViews from './views/ServerViews';
 import {
   OverviewView, readPaneState, readSelection, rememberPaneState, rememberSelection, Selection, ServerView, useSelectionRequests,
   sessionLabel,
@@ -62,6 +55,7 @@ export default function RemoteWorkspace() {
   const canManageConsoles = me?.role === 'admin';
   const { openTerminal } = useTerminalWindows();
   const viewRef = useRef<TerminalViewHandle>(null);
+  const consoleViews = useRef<ConsoleViewsHandle>(null);
   const { data: serverData, refetch: refetchServers } = useApi<RemoteServer[]>('/api/remote-servers', 30000);
   const { data: sessionData, refetch: refetchSessions } = useApi<SessionInfo[]>('/api/terminal/sessions', 10000);
   const servers = useMemo(() => serverData || [], [serverData]);
@@ -82,9 +76,8 @@ export default function RemoteWorkspace() {
   const [shareTarget, setShareTarget] = useState('');
   const [shareFiles, setShareFiles] = useState(false);
   const [filter, setFilter] = useState('');
-  const [checkingAll, setCheckingAll] = useState(false);
   const [checkError, setCheckError] = useState('');
-  const [adhocTarget, setAdhocTarget] = useState<{ host: string; port: number; user: string; proto: 'ssh' | 'telnet' } | null>(null);
+  const [adhocTarget, setAdhocTarget] = useState<AdhocTarget | null>(null);
   const compact = useCompact();
   const { pane, showWork, showList } = useMobilePane(compact, selection.kind !== 'overview');
   const [filesOpen, setFilesOpen] = useState(false);
@@ -122,25 +115,10 @@ export default function RemoteWorkspace() {
     setJoinSessionId(undefined);
   }, []);
   useSelectionRequests(select, showWork);
-  const label = selection.kind === 'local' ? 'local'
-    : selection.kind === 'server' && selectedServer ? sessionLabel(selectedServer)
-    : selection.kind === 'adhoc' && adhocTarget ? `${adhocTarget.proto}:${adhocTarget.user}@${adhocTarget.host}:${adhocTarget.port}`
-    : null;
+  const { label, terminalTarget, storageKey, headTitle, headSub } = describeTarget({
+    selection, server: selectedServer, adhoc: adhocTarget, manualPassword, joinSessionId, t });
   const targetSessions = useMemo(() => (label ? sessions.filter(s => s.label === label) : []), [sessions, label]);
   const liveCount = targetSessions.filter(s => s.alive).length;
-  const terminalTarget: TerminalTarget | null =
-    selection.kind === 'local' ? { kind: 'local' }
-    : selection.kind === 'server' && selectedServer && hasTerminal(selectedServer)
-      ? { kind: 'ssh', host: selectedServer.host, port: selectedServer.port, user: selectedServer.user,
-          serverId: selectedServer.id, skipSavedPassword: manualPassword, noFiles: !hasFiles(selectedServer) }
-    : selection.kind === 'adhoc' && adhocTarget
-      ? { kind: 'ssh', host: adhocTarget.host, port: adhocTarget.port, user: adhocTarget.user, telnet: adhocTarget.proto === 'telnet' }
-    : null;
-  const storageKey = joinSessionId ? `ws_join_${joinSessionId}`
-    : selection.kind === 'local' ? 'ws_local'
-    : selection.kind === 'server' ? `ws_srv_${selection.id}${manualPassword ? '_manual' : ''}`
-    : selection.kind === 'adhoc' && adhocTarget ? `ws_adhoc_${adhocTarget.proto}_${adhocTarget.user}@${adhocTarget.host}:${adhocTarget.port}`
-    : '';
   // Selecting a target never dials on its own, not even into a running
   // session: it shows the sessions, and waits for "참여" or "접속".
   const attached = Boolean(terminalTarget)
@@ -152,47 +130,10 @@ export default function RemoteWorkspace() {
     setConnected(prev => new Set(prev).add(key));
     setServerView('terminal');
   };
-  const { connectTo, runRailAction } = useTargetActions({
+  const { connectTo, runRailAction, checkAll, checkingAll } = useTargetActions({
     servers, selection, select, joinSessionId, manualPassword, connected, setConnected,
     setServerView, viewRef, openTerminal, refetchSessions, refetchServers, setError: setCheckError,
   });
-  const consoleMenu = useConsoleActions({ select, showWork, selection, refetch: refetchConsoles, consoles });
-  const detach = () => {
-    if (!terminalTarget) return;
-    const title = selection.kind === 'server' && selectedServer ? selectedServer.name
-      : selection.kind === 'local' ? t('remote.localShell')
-      : `${terminalTarget.user}@${terminalTarget.host}`;
-    openTerminal(terminalTarget, { title, joinSessionId: currentSessionId || undefined });
-    // The inline pane lets go so the two do not fight over the pane size.
-    if (selection.kind === 'server') setServerView('status');
-    else select({ kind: 'overview' });
-  };
-  const attachSession = (session: SessionInfo) => {
-    if (session.id === currentSessionId) { setServerView('terminal'); return; } // already open here
-    const server = servers.find(s => sessionLabel(s) === session.label);
-    if (server) setSelection({ kind: 'server', id: server.id });
-    else if (session.label === 'local') setSelection({ kind: 'local' });
-    setManualPassword(false);
-    setJoinSessionId(session.id);
-    setServerView('terminal');
-  };
-  const popOutSession = (session: SessionInfo) => {
-    const server = servers.find(s => sessionLabel(s) === session.label);
-    openTerminal(
-      server
-        ? { kind: 'ssh', host: server.host, port: server.port, user: server.user, serverId: server.id, noFiles: !hasFiles(server) }
-        : { kind: session.label === 'local' ? 'local' : 'ssh' },
-      { title: server?.name || session.label, joinSessionId: session.id },
-    );
-  };
-  const checkAll = async () => {
-    setCheckingAll(true);
-    setCheckError('');
-    const result = await apiPost<RemoteServerStatus[]>('/api/remote-servers/check-all', {});
-    if (!result.success) setCheckError(result.message || t('common.error'));
-    setCheckingAll(false);
-    refetchServers();
-  };
   const online = servers.filter(s => s.status === 'online').length;
   const countFor = (server: RemoteServer) =>
     sessions.filter(s => s.label === sessionLabel(server) && s.alive).length;
@@ -204,24 +145,16 @@ export default function RemoteWorkspace() {
   // "This pane" is the pane mounted for this target, even kept behind the list.
   const currentSessionId = showTerminalPane ? paneSessions[storageKey] || '' : '';
   useEffect(() => { if (currentSessionId) refetchSessions(); }, [currentSessionId, refetchSessions]);
-  useSerialWorkspace(canManageConsoles, t, sessionData);
+  const { detach, attachSession, popOutSession } = useSessionOpeners({
+    servers, selection, selectedServer, terminalTarget, currentSessionId,
+    select, setSelection, setServerView, setManualPassword, setJoinSessionId, openTerminal,
+  });
   const settings = useSessionTerminalSettings(currentSessionId || undefined);
   const terminalVisible = (hasSessionsView && serverView === 'terminal')
     || (selection.kind === 'adhoc' && Boolean(adhocTarget));
   const sessionEnd = useSessionEnd({ visible: showTerminalPane && terminalVisible, status: termStatus, setStatus: setTermStatus, storageKey,
     sessionId: currentSessionId, sessions, setConnected, setJoinSessionId, refetchSessions,
     showSessions: () => (selection.kind === 'adhoc' ? select({ kind: 'overview' }) : setServerView('sessions')) });
-  const headTitle = selection.kind === 'overview' ? t('remote.title')
-    : selection.kind === 'new' ? t('remote.addRemoteServer')
-    : selection.kind === 'local' ? t('remote.localShell')
-    : selection.kind === 'adhoc' ? t('remote.adhoc')
-    : selectedServer?.name || '';
-  const headSub = selection.kind === 'server' && selectedServer
-    ? addressOf(selectedServer)
-    : selection.kind === 'adhoc' && adhocTarget
-      ? `${adhocTarget.user}@${adhocTarget.host}:${adhocTarget.port}`
-      : selection.kind === 'local' ? t('remote.localShellHint')
-      : '';
   return (
     <div className={`rw ${compact ? `rw-compact rw-pane-${pane}` : ''}`}>
       <TargetRail
@@ -236,7 +169,7 @@ export default function RemoteWorkspace() {
         canManageConsoles={canManageConsoles}
         canAddConsole={me?.role === 'admin' || me?.role === 'remote'}
         onAddConsole={() => select({ kind: 'console-form', edit: null })}
-        onConsoleAction={consoleMenu.act}
+        onConsoleAction={(c, action) => { void consoleViews.current?.act(c, action); }}
         sessionsFor={countFor}
         onSelect={(next) => { select(next); showWork(); }}
         onAction={(target, action) => {
@@ -248,18 +181,7 @@ export default function RemoteWorkspace() {
       />
       <section className="rw-work">
         <header className="rw-head">
-          <div className="rw-head-title">
-            {compact && (
-              <button type="button" className="rw-back" onClick={showList} aria-label={t('remote.backToList')}>‹</button>
-            )}
-            <h2>{headTitle}</h2>
-            {selectedServer && <ProtocolBadges server={selectedServer} />}
-            {headSub && <code>{headSub}</code>}
-            {selectedServer?.has_password && (
-              <span className="tag-badge" title={t('remote.passwordStoredHint')}>🔑 {t('remote.passwordStored')}</span>
-            )}
-            {selectedServer?.tags.map(tag => <span key={tag} className="tag-badge">{tag}</span>)}
-          </div>
+          <WorkspaceTitle title={headTitle} sub={headSub} server={selectedServer} onBack={compact ? showList : undefined} />
           <WorkspaceTabs selection={selection} server={selectedServer} overviewView={overviewView}
             onOverviewView={setOverviewView} serverView={serverView} onServerView={setServerView}
             allSessions={sessions.length} liveCount={liveCount} serial={canManageConsoles} />
@@ -309,31 +231,10 @@ export default function RemoteWorkspace() {
               onConnect={connect} onShowRunning={() => setServerView('sessions')} />
           )}
           {selection.kind === 'overview' && (
-            <RwView region={`overview:${overviewView}`} resetKey={overviewView} className="rw-view rw-view-scroll" data-zoom-key="sessions" style={zoomStyle('sessions')}>
-              {overviewView === 'summary' && <MultiServerDashboard />}
-              {overviewView === 'sessions' && (
-                <SessionsView sessions={sessions} currentSessionId={currentSessionId}
-                  onRefresh={refetchSessions} onAttach={attachSession} onPopOut={popOutSession}
-                  onShare={(session) => { setShareTarget(session.id); setShowShare(true); }}
-                  actions={member ? undefined : (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowClaudeStart(true)} title={t('claudeStart.buttonHint')}>
-                      {t('claudeStart.button')}
-                    </button>
-                  )} />
-              )}
-              {showClaudeStart && (
-                <ClaudeStartDialog onClose={() => setShowClaudeStart(false)} onStart={(start) => {
-                  setShowClaudeStart(false);
-                  openTerminal({ kind: 'local', start }, { title: start.title || t('remote.localShell') });
-                  window.setTimeout(refetchSessions, 1500);
-                }} />
-              )}
-              {overviewView === 'links' && <ShareLinksPanel />}
-              {overviewView === 'keys' && <SshKeyPanel />}
-              {overviewView === 'recordings' && <RecordingsView />}
-              {overviewView === 'serial' && <SerialView />}
-              {overviewView === 'settings' && <RemoteSettingsView />}
-            </RwView>
+            <OverviewViews view={overviewView} sessions={sessions} currentSessionId={currentSessionId}
+              onRefresh={refetchSessions} onAttach={attachSession} onPopOut={popOutSession}
+              onShare={(session) => { setShareTarget(session.id); setShowShare(true); }}
+              claudeStart={showClaudeStart} onClaudeStart={setShowClaudeStart} />
           )}
           {hasSessionsView && serverView === 'sessions' && (
             <TargetSessionsView name={headTitle} sessions={targetSessions} currentSessionId={currentSessionId}
@@ -358,31 +259,18 @@ export default function RemoteWorkspace() {
           {selection.kind === 'adhoc' && !adhocTarget && (
             <AdhocConnect onConnect={(target) => {
               setAdhocTarget(target);
-              setConnected(prev => new Set(prev).add(`ws_adhoc_${target.proto}_${target.user}@${target.host}:${target.port}`));
+              setConnected(prev => new Set(prev).add(adhocKey(target)));
             }} />
           )}
-          {(selection.kind === 'console' || selection.kind === 'console-form') && (
-            <ConsoleArea selection={selection} consoles={consoles || []} canManage={canManageConsoles}
-              onSelect={select} onChanged={refetchConsoles}
-              onAccess={consoleMenu.openAccess} onShare={consoleMenu.openShare} place={consoleMenu.place} />
-          )}
-          {consoleMenu.modals}
-          {isServerTarget && selectedServer && serverView === 'files' && <FilesView server={selectedServer} />}
-          {isServerTarget && selectedServer && serverView === 'status' && (
-            <RwView region="server:status" resetKey={selectedServer.id} className="rw-view rw-view-scroll"><ServerStatusView server={selectedServer} /></RwView>
-          )}
-          {isServerTarget && selectedServer && serverView === 'exec' && (
-            <RwView region="server:exec" resetKey={selectedServer.id} className="rw-view rw-view-scroll"><ServerExecView server={selectedServer} /></RwView>
-          )}
-          {isServerTarget && selectedServer && serverView === 'settings' && (
-            <RwView region="server:settings" resetKey={selectedServer.id} className="rw-view rw-view-scroll">
-              <ServerSettingsView server={selectedServer}
-                onChanged={refetchServers}
-                onDeleted={() => { refetchServers(); select({ kind: 'overview' }); }} />
-            </RwView>
+          <ConsoleViews ref={consoleViews} selection={selection} consoles={consoles} canManage={canManageConsoles}
+            select={select} showWork={showWork} refetch={refetchConsoles} />
+          {isServerTarget && selectedServer && (
+            <ServerViews server={selectedServer} view={serverView} onChanged={refetchServers}
+              onDeleted={() => { refetchServers(); select({ kind: 'overview' }); }} />
           )}
         </div>
       </section>
+      <SerialKeeper enabled={canManageConsoles} sessions={sessionData} />
       {shareFiles && selectedServer && (
         <ShareDialog serverId={selectedServer.id} sessionLabel={`${selectedServer.name} · ${headSub}`} onClose={() => setShareFiles(false)} />
       )}

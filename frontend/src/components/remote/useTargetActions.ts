@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { apiPost, apiRequest } from '../../shared/api/useApi';
 import { RemoteServer, RemoteServerStatus } from './remoteTypes';
 import { useT } from '../../shared/i18n';
@@ -40,6 +40,7 @@ export function useTargetActions({
   setServerView, viewRef, openTerminal, refetchSessions, refetchServers, setError,
 }: Options) {
   const { t } = useT();
+  const [checkingAll, setCheckingAll] = useState(false);
 
   const targetFor = (target: Selection): TerminalTarget | null => {
     if (target.kind === 'local') return { kind: 'local' };
@@ -95,5 +96,15 @@ export function useTargetActions({
     refetchServers();
   };
 
-  return { connectTo, runRailAction };
+  /** "전체 확인": every server is checked, then the list is read again. */
+  const checkAll = async () => {
+    setCheckingAll(true);
+    setError('');
+    const result = await apiPost<RemoteServerStatus[]>('/api/remote-servers/check-all', {});
+    if (!result.success) setError(result.message || t('common.error'));
+    setCheckingAll(false);
+    refetchServers();
+  };
+
+  return { connectTo, runRailAction, checkAll, checkingAll };
 }
