@@ -1,11 +1,11 @@
-# TEMPORARY (pipeline-20261204): repeats scripts/smoke-privileged-helper.py to
-# reproduce and then disprove the "Unexpected end of JSON input" flake. Removed
-# before this branch is handed over.
+# TEMPORARY (pipeline-20261204): proves the cause and the fix of the
+# "Unexpected end of JSON input" flake, and shows the strict advisory check
+# failing. Removed before this branch is handed over.
 name: tmp smoke loop
 on:
   push:
     branches: ['claude/pipeline-20261204']
-    paths: ['.github/workflows/tmp-smoke-loop.yml', 'frontend/scripts/smoke-auth-session.js', 'scripts/smoke-privileged-helper.py']
+    paths: ['.github/workflows/tmp-smoke-loop.yml']
 permissions:
   contents: read
 jobs:
@@ -39,13 +39,31 @@ jobs:
   loop:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        # cause: the smoke as it was (3dd32b2), on a host whose `docker info` takes 7 s.
+        # fixed: the smoke of this branch, on the same kind of host.
+        include:
+          - {arm: cause, shard: 1, iterations: 6}
+          - {arm: cause, shard: 2, iterations: 6}
+          - {arm: fixed, shard: 1, iterations: 40}
+          - {arm: fixed, shard: 2, iterations: 40}
+          - {arm: fixed, shard: 3, iterations: 40}
+          - {arm: fixed, shard: 4, iterations: 40}
+          - {arm: fixed, shard: 5, iterations: 40}
+          - {arm: fixed, shard: 6, iterations: 40}
+          - {arm: fixed, shard: 7, iterations: 40}
+          - {arm: fixed, shard: 8, iterations: 40}
+          - {arm: fixed, shard: 9, iterations: 40}
+          - {arm: fixed, shard: 10, iterations: 40}
+          - {arm: fixed, shard: 11, iterations: 40}
+          - {arm: fixed, shard: 12, iterations: 40}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -59,15 +77,49 @@ jobs:
         run: |
           npm ci --no-audit
           npx --no-install playwright install --with-deps chromium
+      - name: A host whose docker answers after 7 seconds
+        run: |
+          mkdir -p "$RUNNER_TEMP/slow-docker"
+          printf '#!/bin/sh\nsleep 7\nexit 1\n' > "$RUNNER_TEMP/slow-docker/docker"
+          chmod +x "$RUNNER_TEMP/slow-docker/docker"
+          echo "$RUNNER_TEMP/slow-docker" >> "$GITHUB_PATH"
+      - name: The smoke as it was before this branch
+        if: matrix.arm == 'cause'
+        run: git checkout 3dd32b2 -- scripts/smoke-privileged-helper.py frontend/scripts/smoke-auth-session.js
       - name: Repeat the smoke
         run: |
+          command -v docker
           pass=0; fail=0
-          for i in $(seq 1 60); do
-            # Odd shards: every iteration starts cold, like the one run a CI job makes.
-            if [ $(( ${{ matrix.shard }} % 2 )) -eq 1 ]; then sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; fi
+          for i in $(seq 1 ${{ matrix.iterations }}); do
             if python3 scripts/smoke-privileged-helper.py > "out.$i.log" 2>&1; then pass=$((pass+1)); else
               fail=$((fail+1)); echo "::group::FAILED iteration $i"; cat "out.$i.log"; echo "::endgroup::"
+              echo "FAILURE-LINE $(grep -m1 -E '^(AssertionError|[A-Za-z]*Error)' "out.$i.log")"
             fi
           done
-          echo "RESULT shard ${{ matrix.shard }}: $pass passed, $fail failed of $((pass+fail))" | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$fail" -eq 0
+          echo "RESULT ${{ matrix.arm }}: $pass passed, $fail failed of $((pass+fail))" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.arm }}" = fixed ]; then test "$fail" -eq 0; fi
+  # What the daily Advisories workflow does when something new appears: a lock
+  # file with a yanked crate (the one before af18629) and one npm advisory
+  # taken off the accepted list.
+  strict-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Today's dependencies pass
+        run: python3 scripts/check-advisories.py
+      - name: A yanked crate and a new npm advisory fail
+        run: |
+          git show af18629^:backend/Cargo.lock > backend/Cargo.lock
+          git show af18629^:backend/Cargo.toml > backend/Cargo.toml
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('frontend/audit-known.json'); d = json.loads(p.read_text())
+          d['known'] = d['known'][1:]; p.write_text(json.dumps(d))
+          PY
+          if python3 scripts/check-advisories.py; then echo "the strict check passed with a yanked crate" >&2; exit 1; fi
+          echo "The strict check failed as it should (exit 1)."
