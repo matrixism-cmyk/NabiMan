@@ -390,6 +390,21 @@ if [ "$MODE" = service ]; then
 fi
 systemctl enable nabiman
 
+# Installed over a source-built or older unit: the restart done while installing
+# still ran that unit's program. Start the installed release now, so the server
+# that answers is the one just installed (and "nabiman-update" applies to it).
+if [ "$MODE" = root ] && systemctl is-active --quiet nabiman; then
+    RUNNING_PID=$(systemctl show nabiman -p MainPID --value 2>/dev/null || echo 0)
+    RUNNING_EXE=$(readlink -f "/proc/$RUNNING_PID/exe" 2>/dev/null || true)
+    case "$RUNNING_EXE" in
+        "$LIB_DIR"/*) ;;
+        *)
+            echo "Restarting nabiman to run the installed release (was running: ${RUNNING_EXE:-unknown})"
+            systemctl restart nabiman
+            ;;
+    esac
+fi
+
 echo ""
 echo "=== NabiMan installed ==="
 echo "Start/restart: systemctl restart nabiman"
