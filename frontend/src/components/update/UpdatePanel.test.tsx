@@ -218,3 +218,26 @@ it('a run already in progress when the page opens is followed, and the history l
   expect(rows[rows.length - 1]).toHaveTextContent('서버에서 직접');
   expect(rows[rows.length - 1]).toHaveTextContent('v0.9.0 does not answer either');
 });
+
+it('lists the modules under the components as part of core, each with its state and no update of its own', async () => {
+  answers(status({ modules: [
+    { id: 'mec', name: 'module.mec', state: 'off', version: 'core' },
+    { id: 'console', name: 'module.console', state: 'on', version: 'core' },
+    { id: 'voice', name: 'module.voice', state: 'optional', version: 'core' },
+  ] }));
+  await show();
+  const mec = screen.getByRole('row', { name: /MEC 관제/ });
+  expect(within(mec).getByText('코어에 포함')).toBeInTheDocument();
+  expect(within(mec).getByText('꺼짐')).toBeInTheDocument();
+  expect(within(mec).queryByRole('button')).not.toBeInTheDocument();
+  expect(within(screen.getByRole('row', { name: /VM 콘솔/ })).getByText('켜짐')).toBeInTheDocument();
+  expect(within(screen.getByRole('row', { name: /받아쓰기·음성/ })).getByText('사용자 선택')).toBeInTheDocument();
+  // The core row is still the one that updates.
+  expect(screen.getAllByRole('button', { name: '지금 업데이트' })).toHaveLength(1);
+});
+
+it('an older server that lists no modules shows the components alone', async () => {
+  answers(status());
+  await show();
+  expect(screen.queryByText('코어에 포함')).not.toBeInTheDocument();
+});

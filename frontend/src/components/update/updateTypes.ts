@@ -48,6 +48,8 @@ export interface UpdateStatus {
   check: { enabled: boolean; source: string | null; last: UpdateCheck | null };
   latest: { version: string; released_at: string; min_upgrade_from: string; channel: string; newer: boolean } | null;
   components: UpdateComponent[];
+  /** The modules, which ship inside core: updated with it, never on their own. */
+  modules?: { id: string; name: string; state: 'off' | 'on' | 'optional'; version: string }[];
   apply: UpdateAction;
   rollback: UpdateAction;
   installed_versions: { version: string; current: boolean; previous: boolean }[];

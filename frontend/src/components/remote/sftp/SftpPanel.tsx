@@ -6,6 +6,7 @@ import PropertiesDialog from './PropertiesDialog';
 import { sftpMenu } from './sftpMenu';
 import PreviewDialog from './preview/PreviewDialog';
 import { previewOf } from './preview/previewKinds';
+import { useModuleVisible } from '../../../shared/modules';
 import SftpList, { Editing } from './SftpList';
 import SftpTransfers from './SftpTransfers';
 import { sortEntries, useColumns } from './sftpColumns';
@@ -134,14 +135,15 @@ export default function SftpPanel({ source, serverName, onInsert, onClose, goTo 
   };
 
   // Files that can be shown in place, in list order, for stepping through.
-  const previewable = useMemo(() => visible.filter((e) => !isFolder(e) && previewOf(e.name)), [visible]);
+  const office = useModuleVisible('preview');
+  const previewable = useMemo(() => visible.filter((e) => !isFolder(e) && previewOf(e.name, office)), [visible, office]);
   // A file asked for by name is shown even when the list hides it (a dot file).
   const asked = previewing && !previewable.some((e) => e.name === previewing)
     ? (listing?.entries || []).filter((e) => e.name === previewing && !isFolder(e)) : [];
   const previewFiles = asked.length ? asked : previewable;
   const open = (entry: SftpEntry) => {
     if (isFolder(entry)) load(pathOf(entry.name));
-    else if (previewOf(entry.name)) setPreviewing(entry.name);
+    else if (previewOf(entry.name, office)) setPreviewing(entry.name);
     else transfers.download([{ path: pathOf(entry.name) }]);
   };
   const moveInto = async (paths: string[], dir: string) => {
@@ -209,7 +211,7 @@ export default function SftpPanel({ source, serverName, onInsert, onClose, goTo 
       const next = names[Math.max(0, Math.min(names.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
       if (next) { anchor.current = next; setSelected(new Set([next])); }
     } else if (e.key === 'Enter' && chosen.length === 1) open(chosen[0]);
-    else if (e.key === ' ' && chosen.length === 1 && !isFolder(chosen[0]) && previewOf(chosen[0].name)) {
+    else if (e.key === ' ' && chosen.length === 1 && !isFolder(chosen[0]) && previewOf(chosen[0].name, office)) {
       e.preventDefault();
       setPreviewing(chosen[0].name);
     }
@@ -272,7 +274,7 @@ export default function SftpPanel({ source, serverName, onInsert, onClose, goTo 
   const menuItems = (entry?: SftpEntry) => sftpMenu({
     t, writable, here, chosen, selected, showHidden, canAttrs: Boolean(listing?.attrs), pathOf, quoted, onInsert,
     edit: setEditing, pickFiles: pickers.pickFiles, pickFolder: pickers.pickFolder, saveFolder: transfers.saveFolder,
-    download: transfers.download, refresh, toggleHidden, preview: setPreviewing, open, attrs: setAttrsFor,
+    download: transfers.download, refresh, toggleHidden, preview: setPreviewing, office, open, attrs: setAttrsFor,
     properties: setPropsFor, remove,
   }, entry);
 

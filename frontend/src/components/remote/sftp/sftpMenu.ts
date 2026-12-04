@@ -25,6 +25,8 @@ export interface MenuContext {
   refresh: () => void;
   toggleHidden: () => void;
   preview: (name: string) => void;
+  /** Office documents can be previewed (the preview module is on and shown). */
+  office?: boolean;
   open: (entry: SftpEntry) => void;
   attrs: (entries: SftpEntry[]) => void;
   properties: (paths: string[]) => void;
@@ -52,7 +54,7 @@ export function sftpMenu(c: MenuContext, entry?: SftpEntry): RailMenuItem[] {
   const saving = targets.map((e) => ({ path: c.pathOf(e.name), folder: isFolder(e) }));
   const single = targets.length === 1;
   return [
-    ...(single && !isFolder(entry) && previewOf(entry.name)
+    ...(single && !isFolder(entry) && previewOf(entry.name, c.office ?? true)
       ? [{ key: 'preview', label: t('sftp.preview'), icon: '👁', onSelect: () => c.preview(entry.name) }]
       : []),
     single && isFolder(entry)

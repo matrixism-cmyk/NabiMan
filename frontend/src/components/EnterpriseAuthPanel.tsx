@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApi, apiPost } from '../shared/api/useApi';
 import { useT } from '../i18n';
 import ApiTokensPanel from './ApiTokensPanel';
+import { useModuleVisible } from '../shared/modules';
 import DismissibleMessage from '../shared/ui/DismissibleMessage';
 
 interface LdapConfig {
@@ -206,11 +207,13 @@ function OAuthTab() {
 export default function EnterpriseAuthPanel() {
   const { t } = useT();
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('ldap');
+  // The public API module off: no keys to manage here.
+  const apiKeys = useModuleVisible('public-api');
 
   const tabs: { key: SubTab; label: string }[] = [
     { key: 'ldap', label: t('ldap.title') },
     { key: 'oauth', label: t('oauth.title') },
-    { key: 'apikeys', label: t('apikeys.title') },
+    ...(apiKeys ? [{ key: 'apikeys' as SubTab, label: t('apikeys.title') }] : []),
   ];
 
   return (
@@ -231,7 +234,7 @@ export default function EnterpriseAuthPanel() {
       </div>
       {activeSubTab === 'ldap' && <LdapTab />}
       {activeSubTab === 'oauth' && <OAuthTab />}
-      {activeSubTab === 'apikeys' && <ApiTokensPanel />}
+      {activeSubTab === 'apikeys' && apiKeys && <ApiTokensPanel />}
     </div>
   );
 }

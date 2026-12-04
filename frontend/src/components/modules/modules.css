@@ -1,0 +1,55 @@
+/* 최고관리자 → 모듈. One row per module; the rail at its left edge and the
+   position of the three-way switch say the same thing: off, on, or each user's choice. */
+.modules-panel { max-width: 1080px; }
+.modules-intro { margin: -6px 0 18px; max-width: 68ch; font-size: 13px; line-height: 1.6; }
+.mod-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.mod-row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px 28px; padding: 18px 4px 18px 18px; border-bottom: 1px solid var(--border); position: relative; }
+.mod-row::before { content: ''; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4px; border-radius: 2px; background: var(--primary); }
+.mod-row.is-off::before { background: var(--track); }
+.mod-row.is-optional::before { background: repeating-linear-gradient(to bottom, var(--primary) 0 6px, transparent 6px 10px); }
+.mod-info { min-width: 0; }
+.mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.modules-panel .mod-head h3 { margin: 0; font-size: 15.5px; font-weight: 650; color: var(--text); letter-spacing: -.01em; }
+.mod-row.is-off .mod-head h3, .mod-row.is-off .mod-desc { color: var(--text-secondary); }
+.mod-desc { margin: 5px 0 0; font-size: 13px; line-height: 1.55; max-width: 64ch; }
+.mod-status, .mod-flag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.mod-status.is-running { background: var(--success-soft); color: var(--success-strong); }
+.mod-status.is-needs_setup { background: var(--warning-soft); color: var(--warning-strong); }
+.mod-status.is-addon_missing { background: var(--danger-soft); color: var(--danger-strong); }
+.mod-status.is-off { background: var(--neutral-soft); color: var(--text-secondary); }
+.mod-flag { border: 1px solid var(--border); color: var(--text-secondary); }
+.mod-flag.is-warn { border-color: var(--warning); color: var(--warning-strong); }
+.mod-reasons { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.5; }
+.mod-reasons li { padding-left: 12px; border-left: 2px solid var(--warning); color: var(--text); margin-top: 4px; overflow-wrap: anywhere; }
+.mod-row.is-off .mod-reasons li { border-left-color: var(--track); color: var(--text-secondary); }
+.mod-includes { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 3px 12px; margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+.mod-includes dt { color: var(--text-muted); }
+.mod-includes dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.mod-includes code { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--surface-alt); font-size: 11.5px; }
+
+.mod-control { display: flex; flex-direction: column; gap: 8px; }
+/* The three-way switch: a track with a thumb that sits under the chosen word. */
+.mod-seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 9px; background: var(--surface-alt); border: 1px solid var(--border); isolation: isolate; }
+.mod-seg::before { content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 6px; background: var(--primary); transition: transform .18s ease, background .18s; }
+.mod-seg[data-pos='0']::before { background: var(--track); }
+.mod-seg[data-pos='1']::before { transform: translateX(100%); }
+.mod-seg[data-pos='2']::before { transform: translateX(200%); background: transparent; box-shadow: inset 0 0 0 2px var(--primary); }
+.mod-seg button { min-height: 32px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--text-secondary); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.mod-seg button.is-on { font-weight: 650; color: var(--primary-fg); }
+.mod-seg[data-pos='0'] button.is-on { color: var(--text); }
+.mod-seg[data-pos='2'] button.is-on { color: var(--primary); }
+.mod-seg button:disabled { cursor: default; }
+.mod-seg button:disabled:not(.is-on) { opacity: .45; }
+.mod-seg button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.mod-hint { margin: 0; font-size: 11.5px; color: var(--text-muted); }
+.mod-default { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; }
+.mod-default span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mod-default strong { font-size: 12.5px; font-weight: 600; }
+.mod-default em { font-style: normal; font-size: 11.5px; color: var(--text-muted); }
+.mod-error { margin: 0; padding: 6px 10px; border-left: 3px solid var(--danger); background: var(--danger-soft); font-size: 12.5px; line-height: 1.5; }
+
+@media (max-width: 860px) {
+  .mod-row { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
+  .mod-seg button { min-height: 38px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .mod-seg::before { transition: none; } }

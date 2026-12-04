@@ -3,6 +3,7 @@ import { apiRequest } from '../../shared/api/useApi';
 import { useT } from '../../shared/i18n';
 import './claude-address.css';
 import { startVisibleInterval } from '../../shared/ui/useVisibleInterval';
+import { useModuleVisible } from '../../shared/modules';
 
 /** A Claude Code session running in a terminal session. */
 export interface ClaudePeer {
@@ -32,9 +33,11 @@ const EVERY_MS = 10000;
 /** The Claude sessions in one terminal session, kept up to date while it is open. */
 export function useClaudePeers(sessionId: string | undefined): ClaudePeer[] {
   const [peers, setPeers] = useState<ClaudePeer[]>([]);
+  // The Claude module off or hidden: no addresses, and the server is not asked.
+  const shown = useModuleVisible('claude');
   useEffect(() => {
     setPeers([]);
-    if (!sessionId) return undefined;
+    if (!sessionId || !shown) return undefined;
     let live = true;
     const look = () => {
       apiRequest<ClaudeInfo>(`/api/terminal/sessions/${encodeURIComponent(sessionId)}/claude`)
@@ -44,7 +47,7 @@ export function useClaudePeers(sessionId: string | undefined): ClaudePeer[] {
     look();
     const stopLooking = startVisibleInterval(look, EVERY_MS);
     return () => { live = false; stopLooking(); };
-  }, [sessionId]);
+  }, [sessionId, shown]);
   return peers;
 }
 

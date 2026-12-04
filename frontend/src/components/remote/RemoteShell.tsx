@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { MyViewButton } from '../../shared/modules';
 import { useT } from '../../shared/i18n';
 import { ThemeSelector } from '../../shared/theme';
 import LanguageSelector from '../../shared/ui/LanguageSelector';
@@ -54,6 +55,7 @@ export default function RemoteShell({ username, allowed, member = false, grants 
             <span className="remote-shell-user">{username}</span>
             <ThemeSelector compact />
             <LanguageSelector />
+            <MyViewButton className="btn btn-secondary btn-sm" />
             {!member && <a className="btn btn-secondary btn-sm" href="/">{t('remote.shell.back')}</a>}
             {onChangePassword && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={onChangePassword}>{t('app.changePassword')}</button>

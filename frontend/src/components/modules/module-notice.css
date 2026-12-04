@@ -1,0 +1,7 @@
+/* The slim line over a page (ModuleNoticeBar). */
+.module-notice { display: flex; align-items: center; gap: 12px; padding: 7px 16px; border-bottom: 1px solid var(--border); background: var(--info-soft); font-size: 13px; line-height: 1.45; }
+.module-notice.is-off { background: var(--warning-soft); }
+.module-notice span { flex: 1; min-width: 0; }
+.module-notice-link { flex: none; padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.module-notice-close { flex: none; border: 0; background: none; color: inherit; opacity: .7; font-size: 16px; line-height: 1; cursor: pointer; }
+.module-notice-close:hover, .module-notice-close:focus-visible { opacity: 1; }

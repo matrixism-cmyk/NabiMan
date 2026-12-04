@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { apiPost, apiRequest } from '../../shared/api/useApi';
 import ClaudeAddress, { ClaudePeer } from '../terminal/ClaudeAddress';
 import SessionLinks, { SessionLink } from './SessionLinks';
 import { arrange, moved, ORDER_MODES, OrderMode, useSessionOrder } from './sessionOrder';
 import { useT } from '../../shared/i18n';
+import { useModuleVisible } from '../../shared/modules';
 import { confirmDialog } from '../../shared/ui/ConfirmDialog';
 import SessionGraphView from './graph/SessionGraphView';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
@@ -85,10 +86,23 @@ interface Props {
   context?: SessionInfo[];
 }
 
-/** Every shell running on the server, with a look at what is on each screen. */
-export default function SessionsView({
-  sessions, currentSessionId, onRefresh, onAttach, onPopOut, onShare, title, actions, empty, context,
-}: Props) {
+/** What the Claude module adds to a session: left out while it is off or hidden. */
+const plainSession = (session: SessionInfo): SessionInfo => (
+  { ...session, claude: undefined, busy: undefined, directs: undefined, orchestrator: undefined, lead: undefined, notes: undefined });
+
+/**
+ * Every shell running on the server, with a look at what is on each screen.
+ * Without the Claude module it is the plain list: no addresses, no arrows, no graph.
+ */
+export default function SessionsView(props: Props) {
+  const claude = useModuleVisible('claude');
+  const plain = useMemo(() => props.sessions.map(plainSession), [props.sessions]);
+  return claude ? <SessionList {...props} graphs /> : <SessionList {...props} sessions={plain} context={props.context?.map(plainSession)} />;
+}
+
+function SessionList({
+  sessions, currentSessionId, onRefresh, onAttach, onPopOut, onShare, title, actions, empty, context, graphs = false,
+}: Props & { graphs?: boolean }) {
   const { t } = useT();
   const member = useMember();
   const sharing = useSharing();
@@ -99,7 +113,8 @@ export default function SessionsView({
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
   const recentOutput = useScreenChanges(sessions);
-  const [view, setView] = useState<ViewMode>(readView);
+  const [chosenView, setView] = useState<ViewMode>(readView);
+  const view: ViewMode = graphs ? chosenView : 'tiles';
   // The account's own order, or a sort; dragging a tile by its handle sets the order.
   const { order, save: saveOrder, error: orderError } = useSessionOrder();
   const shownInOrder = arrange(sessions, order);
@@ -234,12 +249,12 @@ export default function SessionsView({
         <h3>{heading}</h3>
         <div className="btn-group">
           {actions}
-          <div className="btn-group session-view-switch" role="group" aria-label={t('graph.view')}>
+          {graphs && <div className="btn-group session-view-switch" role="group" aria-label={t('graph.view')}>
             {VIEW_MODES.map((m) => (
               <button key={m} type="button" className={`btn btn-sm ${view === m ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={view === m}
                 onClick={() => { setView(m); saveView(m); }}>{t(`graph.view.${m}`)}</button>
             ))}
-          </div>
+          </div>}
           <select className="session-sort" aria-label={t('sessionOrder.label')} title={t('sessionOrder.hint')} value={order.mode}
             onChange={(e) => saveOrder({ ...order, mode: e.target.value as OrderMode })}>
             {ORDER_MODES.map((m) => <option key={m} value={m}>{t(`sessionOrder.${m}`)}</option>)}

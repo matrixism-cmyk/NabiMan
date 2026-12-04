@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useModules } from '../../shared/modules';
 import { useApi } from '../../shared/api/useApi';
 import { useMecList } from '../../hooks/mec/useMecApi';
 import { useT } from '../../i18n';
@@ -21,7 +22,9 @@ const STATUS_CHOICES: StatusFilter[] = ['all', 'active', 'pending', 'suspended',
 export default function UserAdmin({ me, initialScope = '' }: { me: MemberUser; initialScope?: string }) {
   const { data, loading, error, refetch } = useApi<MemberUser[]>('/api/users');
   const { data: servers } = useApi<{ id: string; name: string }[]>('/api/remote-servers');
-  const { data: tenants } = useMecList<{ id: string; display_name: string }>('/api/mec/v1/tenants');
+  // With the MEC module off there are no tenants to ask for.
+  const mecOn = useModules().isEnabled('mec');
+  const { data: tenants } = useMecList<{ id: string; display_name: string }>(mecOn ? '/api/mec/v1/tenants' : '');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [role, setRole] = useState<RoleFilter>('all');

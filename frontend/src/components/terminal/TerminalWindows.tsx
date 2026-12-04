@@ -16,6 +16,7 @@ import { onConsolePoppedOut } from '../remote/consoleHandOver';
 import { listConsoles, VmConsole } from '../remote/vncApi';
 import { apiRequest } from '../../shared/api/useApi';
 import { useT } from '../../shared/i18n';
+import { useModuleVisible } from '../../shared/modules';
 import { noticeDialog } from '../../shared/ui/ConfirmDialog';
 import './terminal-windows.css';
 
@@ -76,19 +77,22 @@ export function TerminalWindowsProvider({ children, owner, active = true }: { ch
   // the account may open: until it has loaded they do not connect, and only
   // then are the ones no longer listed dropped (never during the load).
   const [consolesKnown, setConsolesKnown] = useState(() => !windows.some((w) => w.kind === 'console'));
+  // The console module off or hidden: its windows are put away (and come back with it); nothing is asked.
+  const consolesOn = useModuleVisible('console');
+  const shown = useMemo(() => (consolesOn ? windows : windows.filter((w) => w.kind !== 'console')), [windows, consolesOn]);
   const syncConsoles = useCallback((listed: VmConsole[] | null) => {
     setWindows((prev) => keepListedConsoles(prev, listed));
     setConsolesKnown(true);
   }, []);
   useEffect(() => {
-    if (consolesKnown) return undefined;
+    if (consolesKnown || !consolesOn) return undefined;
     let live = true;
     // Refused (an account that may not open consoles): none stays. Unreachable:
     // the windows stay, and each says so itself with a way to reconnect.
     listConsoles().then((r) => { if (live) syncConsoles(r.success ? r.data || [] : null); })
       .catch(() => { if (live) setConsolesKnown(true); });
     return () => { live = false; };
-  }, [consolesKnown, syncConsoles]);
+  }, [consolesKnown, consolesOn, syncConsoles]);
 
   const update = useCallback((id: string, patch: WindowPatch) => {
     setWindows((prev) => prev.map((w) => (w.id === id ? { ...w, ...patch } : w)));
@@ -135,7 +139,7 @@ export function TerminalWindowsProvider({ children, owner, active = true }: { ch
   }, [windows, focusWindow, active]);
 
   const openConsole = useCallback((c: VmConsole): string => {
-    if (!active) return '';
+    if (!active || !consolesOn) return '';
     // One connection, one place: a console that has a window is raised, not opened twice.
     const existing = consoleWindowOf(windows, c.name);
     if (existing) { focusWindow(existing.id); return existing.id; }
@@ -154,7 +158,7 @@ export function TerminalWindowsProvider({ children, owner, active = true }: { ch
       maximized: false,
     }]));
     return id;
-  }, [windows, focusWindow, active]);
+  }, [windows, focusWindow, active, consolesOn]);
 
   // "새창으로 분리": the console went to a browser window, so its window here goes.
   useEffect(() => onConsolePoppedOut((name) => {
@@ -206,19 +210,19 @@ export function TerminalWindowsProvider({ children, owner, active = true }: { ch
     windows, openTerminal, openConsole, syncConsoles, closeWindow, endSession, focusWindow, tile, cascade,
     openSettings: () => setShowSettings(true),
   }), [windows, openTerminal, openConsole, syncConsoles, closeWindow, endSession, focusWindow, tile, cascade]);
-  const focused = focusedWindowId(windows);
+  const focused = focusedWindowId(shown);
 
   return (
     <TerminalWindowsContext.Provider value={value}>
       {children}
       {active && (
         <div className="term-window-layer">
-          {windows.map((win) => (win.kind === 'console'
+          {shown.map((win) => (win.kind === 'console'
             ? <ConsoleWindowFrame key={win.id} win={win} focused={focused === win.id} ready={consolesKnown}
               onUpdate={update} onFocus={focusWindow} onClose={closeWindow} />
             : <TerminalWindowFrame key={win.id} win={win} onUpdate={update} onFocus={focusWindow} onClose={closeWindow} onEndSession={endSession} />
           ))}
-          <TerminalTaskbar windows={windows} onFocus={focusWindow} onTile={tile} onCascade={cascade}
+          <TerminalTaskbar windows={shown} onFocus={focusWindow} onTile={tile} onCascade={cascade}
             onOpenSettings={() => setShowSettings(true)} onOpen={openTerminal} onOpenConsole={openConsole} onToggleAll={toggleAll} />
         </div>
       )}

@@ -10,6 +10,7 @@ import MediaPreview from './MediaPreview';
 import ZipPreview from './ZipPreview';
 import FilePreview from './FilePreview';
 import { previewOf, STREAMED } from './previewKinds';
+import { useModuleVisible } from '../../../../shared/modules';
 import { Encoding, ENCODINGS } from './textContent';
 import './preview.css';
 import { formatNumber } from '../../../../shared/i18n/format';
@@ -66,7 +67,9 @@ export default function PreviewDialog({ source, dir, files, start, onDownload, o
   if (found >= 0) shown.current = files[found];
   const entry = shown.current || files[0];
   const shownName = entry?.name;
-  const spec = useMemo(() => (shownName ? previewOf(shownName) : null), [shownName]);
+  // A link straight to an office file while the preview module is off: it is offered for download, not converted.
+  const office = useModuleVisible('preview');
+  const spec = useMemo(() => (shownName ? previewOf(shownName, office) ?? previewOf('x') : null), [shownName, office]);
   // Fetched again only when the file itself changes, not each time the folder is re-read.
   const stamp = entry ? `${entry.name}\0${entry.size}\0${entry.mtime}` : '';
 

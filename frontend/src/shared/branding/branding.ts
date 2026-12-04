@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../api/useApi';
 
 /** The install's own touches (GET /api/branding); see backend/src/branding.rs. */
@@ -28,15 +28,21 @@ export function loadBranding(): Promise<Branding | null> {
 /** For tests and after signing out. */
 export function forgetBranding() { cached = null; }
 
-/** The branding once `enabled` (signed in), else null. */
-export function useBranding(enabled: boolean): Branding | null {
+/**
+ * The branding once `enabled` (signed in), else null. `revision` is anything
+ * that changes when the answer may have (the rack module's state): a new
+ * value asks the server again.
+ */
+export function useBranding(enabled: boolean, revision = ''): Branding | null {
   const [branding, setBranding] = useState<Branding | null>(null);
+  const asked = useRef(revision);
   useEffect(() => {
     if (!enabled) { setBranding(null); return undefined; }
+    if (asked.current !== revision) { asked.current = revision; forgetBranding(); }
     let live = true;
     loadBranding().then((b) => { if (live) setBranding(b); });
     return () => { live = false; };
-  }, [enabled]);
+  }, [enabled, revision]);
   return branding;
 }
 

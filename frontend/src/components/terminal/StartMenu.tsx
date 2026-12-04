@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiRequest } from '../../shared/api/useApi';
 import { useT } from '../../shared/i18n';
+import { useModuleVisible } from '../../shared/modules';
 import { useConsoleSnapshots } from '../remote/consoleSnapshots';
 import { addressOf, hasFiles, hasTerminal, sessionLabel } from '../remote/protocols';
 import { RemoteServer } from '../remote/remoteTypes';
@@ -45,6 +46,8 @@ export default function StartMenu({ windows, open, openConsole }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const shots = useConsoleSnapshots();
+  // The console module off or hidden: no such section, and the list is not asked for.
+  const consolesOn = useModuleVisible('console');
 
   useEffect(() => {
     if (!shown) return undefined;
@@ -55,7 +58,7 @@ export default function StartMenu({ windows, open, openConsole }: Props) {
       apiRequest<RemoteServer[]>('/api/remote-servers').then(r => { if (live && r.success && r.data) setServers(r.data); })
         .catch(() => { /* the sessions still list, under their labels */ });
       // An account that may not open consoles is refused the list: then there is no such section.
-      listConsoles().then(r => (r.success && r.data ? r.data : [])).catch(() => [] as VmConsole[]).then(list => {
+      (consolesOn ? listConsoles().then(r => (r.success && r.data ? r.data : [])).catch(() => [] as VmConsole[]) : Promise.resolve([] as VmConsole[])).then(list => {
         if (!live) return;
         setConsoles(list);
         const names = list.map(c => c.name);
@@ -72,7 +75,7 @@ export default function StartMenu({ windows, open, openConsole }: Props) {
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', key);
     return () => { live = false; window.clearInterval(timer); document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
-  }, [shown, shots]);
+  }, [shown, shots, consolesOn]);
 
   const byLabel = useMemo(() => new Map(servers.map(s => [sessionLabel(s), s])), [servers]);
   const windowed = new Set(windows.map(w => storedSessionId(w.id)));
