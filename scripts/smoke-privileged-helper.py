@@ -26,7 +26,11 @@ def ledger(sql,parameters=()):
     return root_code('import json,sqlite3,sys; value=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]+"/operations.db"); rows=db.execute(value["sql"],value["parameters"]).fetchall(); db.commit(); print(json.dumps(rows))',{'sql':sql,'parameters':parameters})
 def wire(value):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stream:
-        stream.settimeout(5);stream.connect(socket_path);data=json.dumps(value).encode();stream.sendall(struct.pack('!I',len(data))+data)
+        stream.settimeout(5);stream.connect(socket_path);data=json.dumps(value).encode()
+        # A peer the helper rejects by its credentials is answered and hung up on before its request
+        # is read (privileged/server.rs): sending can then fail, and the reply is already there to read.
+        try:stream.sendall(struct.pack('!I',len(data))+data)
+        except BrokenPipeError:pass
         header=stream.recv(4)
         if not header:return None
         length=struct.unpack('!I',header)[0];assert length<=4096
@@ -92,7 +96,8 @@ with tempfile.TemporaryDirectory(prefix='nabiman-helper-api-') as temporary:
         malformed=command();malformed['operation']['program']='/bin/sh'
         assert wire(malformed) is None and count()==1 and helper.poll() is None
         assert pathlib.Path(socket_path).stat().st_uid==os.geteuid() and pathlib.Path(socket_path).stat().st_mode&0o777==0o600
-        peer_probe='import json,socket,struct,sys; v=json.load(sys.stdin); s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]+"/control.sock"); b=json.dumps(v).encode(); s.sendall(struct.pack("!I",len(b))+b); n=struct.unpack("!I",s.recv(4))[0]; print(s.recv(n).decode())'
+        # Root is rejected by its UID before its request is read: the send may fail (see wire).
+        peer_probe='import json,socket,struct,sys\nv=json.load(sys.stdin); s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]+"/control.sock"); b=json.dumps(v).encode()\ntry: s.sendall(struct.pack("!I",len(b))+b)\nexcept BrokenPipeError: pass\nn=struct.unpack("!I",s.recv(4))[0]; print(s.recv(n).decode())'
         assert root_code(peer_probe,command())['status']=='rejected' and count()==1
         second=subprocess.run(['sudo','-n',helper_path,'--policy',policy_path,'--socket',socket_path,'--ledger',ledger_path],capture_output=True,timeout=10)
         assert second.returncode!=0 and helper.poll() is None
