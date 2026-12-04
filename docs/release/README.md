@@ -64,12 +64,45 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
    git tag -a v1.2.0 -m "NabiMan 1.2.0"
    git push origin v1.2.0
    ```
-4. `.github/workflows/release.yml`이 돕니다.
-   - **build** (x86_64: `ubuntu-24.04`, aarch64: `ubuntu-24.04-arm`, 둘 다 네이티브): 서명 키 설정 확인, 태그와 패키지 버전 일치 확인, Docker 이미지 digest 고정 확인, 프런트 audit·타입·린트·테스트·빌드, Rust 1.97.1로 `cargo test --locked`, 실행 파일 빌드(`scripts/build-release-binaries.sh`: AlmaLinux 8 컨테이너 안에서 `cargo build --release --locked`, 빌드 커밋은 태그의 커밋), 라이선스 검사, 패키징, 패키지 서버를 띄우는 smoke test, 오래된 배포판에서 실행되는지 확인(`scripts/check-release-compat.sh`), SBOM 스키마 검증. 이 job에는 비밀이 없고 쓰기 권한도 없습니다.
-   - **publish** (`release` environment): 두 아키텍처의 산출물을 모아 릴리스 색인(`scripts/release-index.py`)을 만들고, minisign으로 하나씩 서명하고, 저장소의 공개 키로 모두 다시 확인한 다음 GitHub 릴리스에 붙입니다(`install.sh`와 그 서명 포함).
+4. `.github/workflows/release.yml`이 돕니다. **패키지를 다시 빌드하지 않고, CI가 그 커밋으로 이미 만들어 시험한 패키지를 그대로 서명해 냅니다(승격).** CI에 쓸 패키지가 없을 때만 예전처럼 여기서 빌드합니다. 아래 [릴리스 워크플로가 하는 일](#릴리스-워크플로가-하는-일)에 단계별로 적었습니다.
 5. 릴리스 페이지에서 `.minisig`가 모든 파일에 붙었는지 보고, 위의 검증을 한 번 해 봅니다.
 
-태그가 패키지 버전(`Cargo.toml`·`Cargo.lock`·`package.json`)과 다르거나, `CHANGELOG.md`에 그 버전 항목이 없거나, 서명 키가 아직 placeholder이거나, 출하되는 의존성의 라이선스가 정책 밖이면 릴리스는 실패합니다.
+태그가 패키지 버전(`Cargo.toml`·`Cargo.lock`·`package.json`)과 다르거나, `CHANGELOG.md`에 그 버전 항목이 없거나, 서명 키가 아직 placeholder이거나, 출하되는 의존성의 라이선스가 정책 밖이면 릴리스는 실패합니다. 그 커밋의 CI가 **실패**로 끝났을 때도 실패합니다(CI를 고치거나 다시 돌린 뒤 릴리스 워크플로를 다시 실행).
+
+가장 빠른 순서: 브랜치에 push → CI가 초록색이 되면 그 커밋에 태그. 이때 태그에서 게시까지 2~4분입니다. 태그를 커밋과 함께 올려도 됩니다. 릴리스가 CI가 끝나기를 기다렸다가(최대 40분) 승격합니다.
+
+### 릴리스 워크플로가 하는 일
+
+| job | 하는 일 | 권한 |
+|---|---|---|
+| **resolve** | 가벼운 확인만: 서명 키 설정(`check-release-key.py`), 태그 = `Cargo.toml`·`Cargo.lock`·`package.json` 버전, `CHANGELOG.md`에 그 버전 항목, Docker 이미지 digest 고정. 그다음 `scripts/ci-run-for-commit.py`로 **이 커밋을 빌드한 CI 실행**을 찾아 승격할지 빌드할지 정합니다 | `contents: read`, `actions: read` |
+| **promote** (승격) | 그 CI 실행의 산출물 `package-x86_64-unsigned`, `package-aarch64-unsigned`를 내려받아 `scripts/verify-ci-package.py`로 다시 확인합니다. 아키텍처마다 자기 러너에서 돌려 실행 파일에 직접 버전과 커밋을 묻습니다 | `contents: read`, `actions: read` |
+| **build** (대체 경로) | 승격할 것이 없을 때만: 프런트 audit·타입·린트·테스트·빌드, Rust 1.97.1로 `cargo test --locked`, `scripts/build-release-binaries.sh`, 라이선스 검사, 패키징, 패키지 서버 smoke test, `scripts/check-release-compat.sh`, SBOM 검증, 그리고 승격과 같은 `verify-ci-package.py` | `contents: read` |
+| **publish** | 두 패키지로 릴리스 색인(`scripts/release-index.py`)을 만들고, `scripts/sign-release.sh`로 파일마다 minisign 서명을 한 뒤 저장소의 공개 키로 전부 다시 확인하고, GitHub 릴리스에 붙입니다(`install.sh`와 그 서명 포함) | `release` environment, `contents: write` |
+
+서명 키는 publish만 봅니다. 내려받은 산출물이나 빌드 스크립트가 도는 job에는 비밀도 쓰기 권한도 없습니다.
+
+**어느 CI 실행을 쓰나.** 다음을 모두 만족하는 실행만 셉니다: 이 저장소의 `.github/workflows/ci.yml`, `push`로 시작(풀 리퀘스트 실행은 쓰지 않으므로 포크의 코드가 만든 산출물은 들어올 수 없음), 커밋 ID가 태그의 커밋과 정확히 같음.
+
+| 그 커밋의 CI | 결정 |
+|---|---|
+| 성공했고 두 패키지가 아직 남아 있음(보존 14일) | **승격** |
+| 아직 도는 중 / 아직 안 보임 | 끝날 때까지 기다림(최대 40분) / 나타날 때까지 90초 기다림. 그래도 없으면 빌드 |
+| 실행이 없음(문서만 바꾼 커밋), 취소됨, 패키지가 만료됨 | **빌드**(대체 경로, 12~14분) |
+| 실패 | 릴리스 중단. CI를 고치거나 실패한 job을 다시 돌린 뒤 릴리스를 다시 실행 |
+
+**승격 전에 다시 확인하는 것**(`scripts/verify-ci-package.py`, 비교 기준은 전부 태그를 체크아웃한 저장소이고 산출물이 스스로 말하는 것은 믿지 않습니다): 파일 구성이 정확히 패키지 하나, `.sha256`이 맞음, 저장소의 `verify-release.py`가 manifest로 모든 파일을 확인, 옆에 붙는 manifest·SBOM·inventory·licenses 파일이 패키지 안의 것과 같음, `VERSION` = 태그, 패키지에 들어간 `packaging/`·`nabiman.service`·`LICENSE`·`management-recovery.py`·`verify-release.py`가 태그의 파일과 바이트 단위로 같음, `nabiman-server --version`과 `nabiman-privileged-helper --version`이 `<버전> (<태그 커밋 12자리>)`.
+
+**버전 문자열.** CI는 패키지의 `VERSION`을 `v<Cargo.toml 버전>`으로 씁니다. 태그는 그 값과 같아야만 릴리스가 진행되므로, 태그된 커밋의 CI 패키지는 이미 태그 이름을 담고 있습니다. `nabiman-update --version v1.2.0`이 받은 패키지의 `VERSION`을 요청한 버전과 비교하는 확인도 그대로 통과합니다. 실행 파일에 기록되는 커밋은 CI가 `NABIMAN_GIT_COMMIT`으로 넘긴 그 커밋입니다.
+
+**예행연습(게시하지 않음).** Actions → Release → Run workflow(브랜치 선택), 또는:
+
+```sh
+gh workflow run release.yml --ref <브랜치>              # 승격 경로(그 브랜치 HEAD의 CI 패키지)
+gh workflow run release.yml --ref <브랜치> -f path=build # 대체 경로 전체를 연습
+```
+
+태그 없이 같은 job과 스크립트를 돌리되, 마지막 `rehearse` job이 그 자리에서 만든 일회용 키로 서명·검증하고 아무것도 게시하지 않습니다. `release` environment에 들어가지 않으므로 실제 서명 키에 닿을 수 없습니다. 버전은 `v<Cargo.toml 버전>`을 씁니다.
 
 ### 어느 배포판에서 실행되나 (glibc 2.28)
 
@@ -77,7 +110,7 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
 
 - `scripts/build-release-binaries.sh`: 호스트의 rustup 툴체인과 cargo 캐시를 컨테이너에 넘겨 `backend/target/glibc228/release/`에 빌드합니다. 이미지는 digest로 고정되어 있습니다.
 - `scripts/check-release-compat.sh 패키지.tar.gz`: 세 실행 파일이 요구하는 glibc 기호 버전이 2.28 이하인지 보고(`objdump -T`), Rocky Linux 8과 Ubuntu 22.04 컨테이너 안에서 패키지의 서버를 실제로 띄워 `GET /healthz`와 웹 화면이 답하는지 확인합니다. 하나라도 안 되면 릴리스가 실패합니다.
-- 브랜치 CI(`release-package` job)가 같은 두 스크립트로 x86_64 패키지를 만들고 확인합니다. 릴리스 워크플로는 두 아키텍처 모두에서 돌립니다. 이 job은 만든 패키지를 `package-x86_64-unsigned` 산출물로 7일 동안 남깁니다. 서명이 없으므로 시험 서버에서만 `install.sh --archive nabiman-linux-x86_64.tar.gz --insecure-skip-verify`로 씁니다.
+- 브랜치 CI(`release-package` job)가 같은 두 스크립트로 **두 아키텍처의** 패키지를 만들고 확인합니다(x86_64는 `ubuntu-24.04`, aarch64는 `ubuntu-24.04-arm`). 이것이 곧 릴리스 빌드입니다: 만든 패키지를 `package-x86_64-unsigned`, `package-aarch64-unsigned` 산출물로 14일 동안 남기고, 그 커밋에 태그가 붙으면 릴리스 워크플로가 이 파일들을 서명해 냅니다. 14일이 지난 커밋에 태그를 붙이면 릴리스가 다시 빌드합니다. 서명 전이므로 시험 서버에서는 `install.sh --archive nabiman-linux-x86_64.tar.gz --insecure-skip-verify`로만 씁니다.
 
 `v1.0.0`은 러너(Ubuntu 24.04)에서 바로 빌드해 glibc 2.38이 필요했고, Ubuntu 22.04와 RHEL/Rocky 8·9에서 실행되지 않았습니다.
 
@@ -113,7 +146,7 @@ python3 verify-release.py nabiman-linux-x86_64.tar.gz \
 
 ### aarch64 빌드
 
-GitHub 호스팅 arm64 러너(`ubuntu-24.04-arm`)로 네이티브 빌드해서, x86_64와 똑같이 패키지 서버 smoke test까지 돌립니다. 이 러너는 공개 저장소에서는 무료이고, **비공개 저장소에서는 arm64 larger runner가 되는 요금제**가 필요합니다. 쓸 수 없으면 matrix의 aarch64 항목을 x86_64 러너 + [`cross`](https://github.com/cross-rs/cross)(`cross build --release --locked --target aarch64-unknown-linux-gnu`)로 바꾸고 그 항목의 smoke test를 뺍니다(교차 빌드한 실행 파일은 x86_64 러너에서 실행할 수 없습니다).
+GitHub 호스팅 arm64 러너(`ubuntu-24.04-arm`)로 네이티브 빌드해서, x86_64와 똑같이 패키지 서버 smoke test까지 돌립니다(CI의 `release-package`와 릴리스의 `promote`·`build` 모두). 이 러너는 공개 저장소에서는 무료이고, **비공개 저장소에서는 arm64 larger runner가 되는 요금제**가 필요합니다. 쓸 수 없으면 matrix의 aarch64 항목을 x86_64 러너 + [`cross`](https://github.com/cross-rs/cross)(`cross build --release --locked --target aarch64-unknown-linux-gnu`)로 바꾸고 그 항목의 smoke test를 뺍니다(교차 빌드한 실행 파일은 x86_64 러너에서 실행할 수 없습니다).
 
 ### 서명 키 만들기와 GitHub 설정 (처음 한 번)
 
@@ -248,6 +281,47 @@ nabiman-update --list                  # 설치된 버전, current/previous 표�
 - **기록**: 누가 언제 어느 버전에서 어느 버전으로 올렸고 어떻게 끝났는지 감사 로그에 남고(요청과 결과 각각), 설정된 알림 채널로도 결과를 보냅니다. 화면의 "업데이트 기록"은 서버에서 직접 실행한 `nabiman-update`도 함께 보여 줍니다.
 
 API(최고관리자 전용): `GET /api/system/update`, `POST /api/system/update/check`, `POST /api/system/update/apply {"component":"core","version":"v1.0.1"}`, `POST /api/system/update/rollback`, `GET /api/system/update/history`.
+
+## CI가 돌지 않는 커밋, 취소되는 실행
+
+**문서만 바꾼 커밋은 CI를 돌리지 않습니다.** `.github/workflows/ci.yml`의 `paths`가 정합니다: 전부(`**`)에서 아래를 빼고, 코드가 읽는 문서는 다시 넣습니다. 문서와 코드를 함께 바꾼 커밋(또는 한 번의 push에 둘이 섞인 경우)은 평소대로 돕니다.
+
+| 빼는 것 | 왜 안전한가 |
+|---|---|
+| `docs/**` | 사람이 읽는 문서입니다. 빌드·테스트·패키지가 읽는 파일은 아래에서 다시 넣습니다 |
+| `README.md`, `frontend/README.md` | 어디에도 들어가지 않고 어떤 검사도 읽지 않습니다 |
+
+| 다시 넣는 것(바뀌면 CI가 돎) | 누가 읽나 |
+|---|---|
+| `docs/release/nabiman-release.pub` | 서버에 컴파일되어 들어가고(`system_update/settings.rs`), `check-release-key.py`가 `install.sh`의 키와 비교 |
+| `docs/orchestration/guide-ko.md` | 서버에 컴파일되어 들어감(`terminal/claude_control.rs`) |
+| `docs/security/route-access.md` | 코드에서 생성하는 문서. `cargo test`가 내용을 비교 |
+| `docs/operations/**` | `cargo test`가 `configuration.md`, `nabiman.example.toml`, `this-box-config.md`를 읽어 설정 목록과 비교 |
+
+그 밖의 `.md`는 빼지 않습니다. `CHANGELOG.md`는 버전·릴리스 노트 검사와 릴리스 색인이 읽고, `packaging/` 아래 파일은 종류와 관계없이 패키지에 들어가며, `frontend/src` 아래 파일은 빌드 입력입니다. 코드가 새로 `docs/`의 파일을 읽기 시작했는데 이 목록에 없으면 `scripts/check-ci-paths.py`(CI의 `release-reproducibility`)가 실패합니다.
+
+문서만 바꾼 커밋에는 CI 패키지가 없으므로, 그 커밋에 태그를 붙이면 릴리스가 대체 경로로 빌드합니다(12~14분). 빠른 릴리스를 원하면 코드가 바뀐 커밋(버전을 올린 커밋)에 태그를 붙입니다. 브랜치 보호에서 CI job을 필수 검사로 지정한다면, CI가 돌지 않은 커밋의 검사가 "대기"로 남는다는 점을 함께 고려해야 합니다(지금은 지정하지 않음).
+
+**같은 브랜치에 새로 push하면 앞선 실행은 취소됩니다**(`concurrency`). 기본 브랜치(릴리스 태그를 붙이는 곳)와 `main`은 예외로, 모든 커밋의 실행이 끝까지 돕니다. 그래서 기본 브랜치의 어느 커밋에 태그를 붙여도 그 커밋의 패키지가 있습니다. 다른 브랜치의 커밋에 태그를 붙였는데 그 실행이 뒤따른 push로 취소되었다면 릴리스는 대체 경로로 빌드합니다(느릴 뿐 실패하지 않습니다).
+
+## 개발 서버에 CI 빌드 가져오기
+
+이 개발 서버에서 릴리스 빌드는 처음부터 하면 20분쯤 걸립니다. CI가 같은 커밋으로 이미 만든 x86_64 패키지를 가져오면 됩니다.
+
+```sh
+export PATH=/workspace/opt/gh/bin:$PATH
+scripts/dev-fetch-ci-build.sh claude/server-management-dashboard-RcgD9 /workspace/nabiman/tmp/ci-build
+scripts/dev-fetch-ci-build.sh 3dd32b2 /workspace/nabiman/tmp/ci-build     # 커밋으로도
+```
+
+1. 인자를 커밋으로 바꿉니다(로컬 이름, 없으면 `origin/<이름>`). 체크아웃이 다른 커밋에 있거나 고친 파일이 있어도 됩니다. 비교는 그 커밋의 파일(`git archive`)로 합니다.
+2. 그 커밋의 CI가 성공하기를 기다립니다(20초마다 진행 상황, 기본 최대 40분, `NABIMAN_CI_WAIT=초`로 변경). 릴리스와 같은 규칙으로 실행을 고릅니다(이 저장소, push, 같은 커밋).
+3. `package-x86_64-unsigned`를 `gh`로 내려받아 `verify-ci-package.py`로 확인합니다(체크섬, manifest의 모든 파일, 버전, 그리고 실행 파일이 `--version`으로 답하는 커밋이 요청한 커밋인지).
+4. `<out-dir>`(없거나 비어 있어야 함)에 `nabiman-server`, `nabiman-privileged-helper`, `nabiman-recovery`, `static/`만 풉니다.
+
+**설치하거나 재시작하지 않고 `/workspace/nabiman/bin`도 건드리지 않습니다.** 배포는 `<out-dir>`에서 평소 절차대로 직접 합니다. CI가 실패했으면(실행 주소와 함께), 그 커밋의 실행이나 산출물이 없으면(문서만 바꾼 커밋, 14일 경과), `gh`가 로그인되어 있지 않으면 이유를 말하고 멈춥니다(종료 코드 1 또는 2).
+
+급한 수정은 지금처럼 로컬에서 빌드해 배포해도 됩니다(`cd backend && cargo build --release --locked`, 또는 glibc 2.28용 `scripts/build-release-binaries.sh`). CI를 기다릴 수 없을 때, GitHub에 닿지 않을 때, 아직 push하지 않은 변경을 시험할 때가 그렇습니다. 그 뒤 push해서 CI가 같은 커밋을 확인하게 합니다.
 
 ## 개발 서버의 지난 배포 정리
 

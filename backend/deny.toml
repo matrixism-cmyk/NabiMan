@@ -1,9 +1,17 @@
 # cargo-deny: known vulnerabilities, unmaintained crates, licences and
-# sources of the backend's dependencies. CI runs `cargo deny check` (see
-# .github/workflows/ci.yml). An advisory is ignored below only when the
-# affected code is not compiled into, or cannot be reached from, the release
-# binary; each entry says why and what removes it. The same list, with how to
-# re-check each claim, is in docs/security/dependencies.md.
+# sources of the backend's dependencies. An advisory is ignored below only
+# when the affected code is not compiled into, or cannot be reached from, the
+# release binary; each entry says why and what removes it. The same list, with
+# how to re-check each claim, is in docs/security/dependencies.md.
+#
+# Who runs it, and what stops a push or a release (.github/workflows/ci.yml):
+# - `backend-dependencies` (blocking): `cargo deny check -W unmaintained -W notice`.
+#   A vulnerability or unsound advisory fails; so do licences, bans and
+#   sources. A yanked crate and an unmaintained/notice advisory are warnings:
+#   neither says the code is unsafe, and both appear without any change of ours.
+# - `advisories-strict` (CI, not blocking) and the daily Advisories workflow:
+#   scripts/check-advisories.py, where a yanked crate (`-D yanked`) and an
+#   unmaintained/notice advisory are errors again, so they are seen within a day.
 
 [graph]
 all-features = false
@@ -11,9 +19,11 @@ all-features = false
 [advisories]
 version = 2
 db-urls = ["https://github.com/rustsec/advisory-db"]
-yanked = "deny"
-# Unmaintained crates fail the check when we depend on them directly;
-# transitive ones are listed in the dependency document instead.
+# A warning here; an error in the strict check (see above).
+yanked = "warn"
+# Unmaintained crates are reported when we depend on them directly (an error
+# by default: the blocking job turns it into a warning, the strict check keeps
+# it); transitive ones are listed in the dependency document instead.
 unmaintained = "workspace"
 ignore = [
     # Test builds only: `cargo tree -e normal,build -i h2@0.3.27` prints nothing.

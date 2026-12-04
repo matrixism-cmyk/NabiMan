@@ -1,0 +1,39 @@
+name: Advisories
+
+# The full, strict dependency check, once a day: every RustSec advisory
+# (vulnerable, unsound, unmaintained), every yanked crate, and every npm
+# advisory of any severity in any dependency, outside the reasoned exceptions
+# (backend/deny.toml `ignore`, frontend/audit-known.json).
+#
+# It fails when something new appears, and GitHub then e-mails the failure to
+# whoever last changed this schedule: so a new advisory is known within a day
+# and is dealt with on its own, instead of stopping an unrelated push or a
+# release. What blocks those is narrower (docs/security/dependencies.md).
+# The run's summary lists each finding with what to update.
+#
+# Scheduled runs use this file on the default branch only. GitHub turns the
+# schedule off after 60 days without a commit to the repository; the
+# Actions page then offers to turn it back on.
+on:
+  schedule:
+    - cron: '17 21 * * *'   # 06:17 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisories
+  cancel-in-progress: true
+
+jobs:
+  strict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Every advisory, yanked crate and unmaintained notice
+        run: python3 scripts/check-advisories.py
