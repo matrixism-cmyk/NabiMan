@@ -2,12 +2,36 @@
 
 ## 점검 방법
 
-- 설정: `backend/deny.toml` (cargo-deny). 알려진 취약점(RustSec), 관리 중단 크레이트, 라이선스, 출처(crates.io 만)를 봅니다.
-- CI: `.github/workflows/ci.yml` 의 `backend-dependencies` 작업이 `cargo deny --locked check` 를 돌립니다.
-- 로컬: `cargo install cargo-deny`(또는 릴리스 바이너리) 후 `cd backend && cargo deny --locked check`.
-  2026-12-01 에 cargo-deny 0.22.2 로 로컬과 CI 양쪽에서 돌려 통과를 확인했습니다.
-- 관리 중단(unmaintained) 경고는 직접 의존하는 크레이트만 실패로 칩니다(`unmaintained = "workspace"`).
+의존성 점검은 둘로 나뉩니다. **실제 취약점은 push와 릴리스를 막고, 그 밖의 알림은 막지 않되 하루 안에 보이게 합니다.** 예전에는 한 가지 검사가 전부를 막아서, 우리 변경과 무관한 일(작성자가 철회한 크레이트 버전, 개발 도구의 새 npm 권고)로 릴리스가 멈췄습니다.
+
+| | 막는 검사 (CI `backend-dependencies`, `frontend-build`; 릴리스 대체 경로의 빌드) | 전체 검사 (매일 `Advisories` 워크플로, CI `advisories-strict`) |
+|---|---|---|
+| RustSec 취약점(vulnerability)·unsound | **실패** | 실패 |
+| 철회된(yanked) 크레이트 버전 | 경고 | **실패** |
+| 관리 중단(unmaintained)·공지(notice), 직접 의존 | 경고 | **실패** |
+| 라이선스·금지 크레이트·출처 | **실패** | (막는 검사에서 봄) |
+| npm 권고, 출하되는 의존성(`--omit=dev`) | high·critical이면 **실패** | 심각도와 관계없이 새것이면 **실패** |
+| npm 권고, 개발 전용 의존성 | critical이면 **실패** | 심각도와 관계없이 새것이면 **실패** |
+
+- 설정: `backend/deny.toml`(cargo-deny). `yanked = "warn"`이고, 막는 검사는 `cargo deny --locked check -W unmaintained -W notice`로 돕니다. 전체 검사(`scripts/check-advisories.py`)는 `-D yanked`를 붙이고 unmaintained·notice를 기본값(실패)대로 둡니다. `ignore`에 사유와 함께 적은 권고는 양쪽 모두에서 예외입니다. (`-D unmaintained`는 쓰지 않습니다. `ignore`에 둔 것까지 다시 실패로 만듭니다.)
+- npm: 막는 검사는 `npm audit --omit=dev --audit-level=high`와 `npm audit --audit-level=critical`입니다.
+  - 출하되는 의존성의 low·moderate는 막지 않고 전체 검사가 알립니다.
+  - 개발 전용 의존성(jest, eslint, 타입 도구 등)은 패키지에 들어가지 않으므로 high까지는 막지 않습니다. critical만 막는 이유: 이 도구들은 CI에서 실행되고 번들을 만들어 내며, 악성 코드가 들어간 패키지(공급망 사고)는 critical로 등록됩니다. 정규식 서비스 거부 같은 개발 도구의 일반 권고는 우리 저장소의 입력만 다루므로 릴리스를 멈출 이유가 없습니다.
+  - 이미 알고 받아들인 권고는 `frontend/audit-known.json`에 사유와 함께 적습니다. 전체 검사는 여기에 없는 권고가 나타나면, 그리고 `"scope": "dev"`로 적은 권고가 출하되는 의존성에 닿으면 실패합니다. 더 이상 보고되지 않는 항목은 지우라고 알려 줍니다.
+- **매일**: `.github/workflows/advisories.yml`(06:17 KST, 수동 실행 가능)이 전체 검사를 돌립니다. 새 항목이 있으면 실패하고, GitHub가 실패 메일을 보냅니다(일정이 있는 워크플로의 실패는 그 일정을 마지막으로 고친 사람에게 갑니다). 실행 요약에 항목마다 무엇을 올리거나 바꿔야 하는지 표로 나옵니다. 일정은 기본 브랜치의 파일로만 돌고, 저장소에 60일 동안 커밋이 없으면 GitHub가 일정을 끕니다(Actions 화면에서 다시 켭니다).
+- **push마다**: CI의 `advisories-strict` job이 같은 전체 검사를 돌리지만 `continue-on-error`라서 실행 전체는 초록색으로 남고, job에 실패 표시와 경고 주석이 붙습니다.
+- 실패 메일을 받으면: 요약의 "What to do"대로 올립니다(`cargo update -p <크레이트>`, `npm audit fix` 등). 올릴 수 없고 영향이 닿지 않으면 사유를 적어 `deny.toml`의 `ignore`나 `frontend/audit-known.json`에 넣고 이 문서의 표에 추가합니다.
+- 로컬: `cargo install cargo-deny`(또는 릴리스 바이너리) 후 `cd backend && cargo deny --locked check -W unmaintained -W notice`(막는 검사), `python3 scripts/check-advisories.py`(전체 검사; `cargo-deny`가 PATH에 없으면 고정한 버전을 해시 확인 후 내려받습니다).
+  2026-12-01 에 cargo-deny 0.22.2 로 로컬과 CI 양쪽에서 돌려 통과를 확인했고, 2026-12-04 에 0.22.3 으로 위 정책(경고와 실패의 구분)을 확인했습니다.
+- 관리 중단(unmaintained) 권고는 직접 의존하는 크레이트만 봅니다(`unmaintained = "workspace"`).
   간접 의존은 아래 표로 관리합니다(cargo-deny 가 보고하지 않으므로 `ignore` 에 적지 않습니다).
+
+### 받아들인 npm 권고 (`frontend/audit-known.json`)
+
+| 권고 | 패키지 | 왜 받아들였나 | 없어지는 때 |
+|---|---|---|---|
+| GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c | `glob` (moderate) | jest 30 과 eslint 10 아래에만 있는 개발 도구입니다. 패턴은 이 저장소의 jest·eslint 설정에서만 옵니다. 고친 glob 은 jest 의 major 변경이 필요합니다 | jest 다음 major |
+| GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 | `minimatch` (moderate) | 위와 같습니다(테스트·린트 도구만, 출하 코드는 쓰지 않음) | jest·eslint 다음 major |
 
 ## 패스키(WebAuthn) 크레이트
 

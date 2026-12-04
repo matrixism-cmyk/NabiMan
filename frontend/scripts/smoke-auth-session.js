@@ -13,8 +13,14 @@ const { chromium } = require('playwright');
         const login = await context.request.post(fixture.base + '/api/auth/login', {
           data: { username: 'admin', password: fixture.adminPassword },
         });
-        const session = (await login.json()).data;
-        if (!session?.token || !session.refresh_token) throw new Error('Fixture login failed');
+        // Say what the server answered when it is not a session: an empty 408 here
+        // once surfaced only as "Unexpected end of JSON input" (login.json()).
+        const loginText = await login.text();
+        let session;
+        try { session = JSON.parse(loginText).data; } catch { session = null; }
+        if (!session?.token || !session.refresh_token) {
+          throw new Error(`Fixture login failed in ${mode}: HTTP ${login.status()}, body ${JSON.stringify(loginText.slice(0, 400))}`);
+        }
         const page = await context.newPage();
         page.setDefaultTimeout(15000);
         await page.addInitScript(({ token, refresh_token }) => {

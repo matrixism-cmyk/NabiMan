@@ -26,7 +26,11 @@ def ledger(sql,parameters=()):
     return root_code('import json,sqlite3,sys; value=json.load(sys.stdin); db=sqlite3.connect(sys.argv[1]+"/operations.db"); rows=db.execute(value["sql"],value["parameters"]).fetchall(); db.commit(); print(json.dumps(rows))',{'sql':sql,'parameters':parameters})
 def wire(value):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stream:
-        stream.settimeout(5);stream.connect(socket_path);data=json.dumps(value).encode();stream.sendall(struct.pack('!I',len(data))+data)
+        stream.settimeout(5);stream.connect(socket_path);data=json.dumps(value).encode()
+        # A peer the helper rejects by its credentials is answered and hung up on before its request
+        # is read (privileged/server.rs): sending can then fail, and the reply is already there to read.
+        try:stream.sendall(struct.pack('!I',len(data))+data)
+        except BrokenPipeError:pass
         header=stream.recv(4)
         if not header:return None
         length=struct.unpack('!I',header)[0];assert length<=4096
@@ -42,7 +46,11 @@ def browser_smoke(script,payload):
         try:browser.communicate(timeout=5)
         except subprocess.TimeoutExpired:os.killpg(browser.pid,signal.SIGKILL);browser.communicate(timeout=5)
         raise AssertionError('Own helper browser fixture timed out')
-    assert browser.returncode==0,stderr[-2000:]
+    if browser.returncode!=0:
+        # What the API logged last: a failure in the browser is often explained there.
+        try:tail=(directory/'api.log').read_text()[-4000:]
+        except OSError as error:tail=repr(error)
+        raise AssertionError(stderr[-2000:]+'\n--- api.log (end) ---\n'+tail)
     return json.loads(stdout)
 def command(actor='fixture-actor',action='restart',target=None):
     return {'version':1,'request_id':str(uuid.uuid4()),'actor_id':actor,'expires_at':int(time.time())+3,'operation':{'kind':'execute','unit':target or unit,'action':action}}
@@ -88,7 +96,8 @@ with tempfile.TemporaryDirectory(prefix='nabiman-helper-api-') as temporary:
         malformed=command();malformed['operation']['program']='/bin/sh'
         assert wire(malformed) is None and count()==1 and helper.poll() is None
         assert pathlib.Path(socket_path).stat().st_uid==os.geteuid() and pathlib.Path(socket_path).stat().st_mode&0o777==0o600
-        peer_probe='import json,socket,struct,sys; v=json.load(sys.stdin); s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]+"/control.sock"); b=json.dumps(v).encode(); s.sendall(struct.pack("!I",len(b))+b); n=struct.unpack("!I",s.recv(4))[0]; print(s.recv(n).decode())'
+        # Root is rejected by its UID before its request is read: the send may fail (see wire).
+        peer_probe='import json,socket,struct,sys\nv=json.load(sys.stdin); s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]+"/control.sock"); b=json.dumps(v).encode()\ntry: s.sendall(struct.pack("!I",len(b))+b)\nexcept BrokenPipeError: pass\nn=struct.unpack("!I",s.recv(4))[0]; print(s.recv(n).decode())'
         assert root_code(peer_probe,command())['status']=='rejected' and count()==1
         second=subprocess.run(['sudo','-n',helper_path,'--policy',policy_path,'--socket',socket_path,'--ledger',ledger_path],capture_output=True,timeout=10)
         assert second.returncode!=0 and helper.poll() is None
@@ -96,6 +105,12 @@ with tempfile.TemporaryDirectory(prefix='nabiman-helper-api-') as temporary:
         with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         mock_bin=directory/'bin';mock_bin.mkdir();marker=directory/'direct-dispatch'
         fake=mock_bin/'systemctl';fake.write_text('#!/bin/sh\nif [ "$1" = restart ]; then printf attempted > "$NABIMAN_FIXTURE_DISPATCH_MARKER"; fi\nexit 1\n');fake.chmod(0o755)
+        # No Docker in this fixture. Every page load asks GET /api/containers/available, which runs
+        # `docker info` on the HTTP worker itself (backend/src/containers.rs, no deadline). On a cold
+        # runner that took 5-7 s; the worker's cached clock was then stale, and each new connection it
+        # took got an immediate empty 408: the browser login failed with "Unexpected end of JSON input".
+        # scripts/smoke-worker-stall.py reproduces it; this stub can go when that passes.
+        fake=mock_bin/'docker';fake.write_text('#!/bin/sh\nexit 1\n');fake.chmod(0o755)
         env=dict(os.environ,NABIMAN_PORT=str(port),NABIMAN_DATA_DIR=str(directory/'auth'),NABIMAN_MEC_DB=str(directory/'mec.db'),NABIMAN_MEC_MODE='mock',NABIMAN_STATIC=str(ROOT/'frontend/build'),NABIMAN_PASSWORD='isolated-helper-password-123',NABIMAN_HELPER_SOCKET=socket_path,PATH=str(mock_bin)+':'+os.environ['PATH'],NABIMAN_FIXTURE_DISPATCH_MARKER=str(marker))
         base=f'http://127.0.0.1:{port}';token=None
         def http(path,body=None,key=None,bearer=None):

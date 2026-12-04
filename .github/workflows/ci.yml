@@ -1,10 +1,47 @@
 name: CI
 
+# A commit that only changes documentation does not run CI. The list is
+# "everything, except docs/ and the two READMEs, but including the files under
+# docs/ that a build or a test reads": scripts/check-ci-paths.py (job
+# release-reproducibility) fails when code starts reading a docs/ file that
+# is not re-included here. Why each line is safe: docs/release/README.md.
+# Keep the two lists the same.
 on:
   push:
     branches: [main, 'claude/*']
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!README.md'
+      - '!frontend/README.md'
+      # Read by a build or a test, so a change to them is a code change:
+      - 'docs/release/nabiman-release.pub'    # compiled in; scripts/check-release-key.py
+      - 'docs/orchestration/guide-ko.md'      # compiled in (terminal/claude_control.rs)
+      - 'docs/security/route-access.md'       # generated; cargo test compares it
+      - 'docs/operations/**'                  # cargo test reads the settings documents
   pull_request:
     branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!README.md'
+      - '!frontend/README.md'
+      # Read by a build or a test, so a change to them is a code change:
+      - 'docs/release/nabiman-release.pub'    # compiled in; scripts/check-release-key.py
+      - 'docs/orchestration/guide-ko.md'      # compiled in (terminal/claude_control.rs)
+      - 'docs/security/route-access.md'       # generated; cargo test compares it
+      - 'docs/operations/**'                  # cargo test reads the settings documents
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run of the older one. Not on
+# the default branch (where releases are tagged) or main: there every commit
+# keeps its run, so the release workflow finds the packages of whichever
+# commit gets the tag (it promotes them instead of building again).
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_name != github.event.repository.default_branch }}
 
 jobs:
   backend-test:
@@ -49,6 +86,16 @@ jobs:
           "$RUNNER_TEMP/release-tests/bin/python" scripts/test-nabiman-update.py
           python3 scripts/test-license-issuer.py
           python3 scripts/test-release-index.py
+          python3 scripts/test-ci-run-for-commit.py
+          python3 scripts/test-verify-ci-package.py
+          python3 scripts/test-check-advisories.py
+      # The release workflow's signing step, with a key made and thrown away here.
+      - name: Signing rehearsal on fixture packages
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          python3 scripts/test-sign-release.py
+      - name: CI path filter covers the documents that code reads
+        run: python3 scripts/check-ci-paths.py
       # The release workflow stops at once when either of these fails on a tag.
       - name: Versions agree and the changelog has their release notes
         run: |
@@ -60,22 +107,36 @@ jobs:
           python3 scripts/release-notes.py "v$cargo_version" > /dev/null
       - name: Release script syntax
         run: |
-          for f in install.sh packaging/nabiman-update scripts/package-release.sh scripts/prune-deployments.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh; do
+          for f in install.sh packaging/nabiman-update scripts/package-release.sh scripts/prune-deployments.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh scripts/sign-release.sh scripts/dev-fetch-ci-build.sh; do
             if [ -f "$f" ]; then bash -n "$f"; fi
           done
           if command -v shellcheck >/dev/null; then
-            shellcheck -S warning install.sh scripts/package-release.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh $(ls packaging/nabiman-update scripts/prune-deployments.sh 2>/dev/null)
+            shellcheck -S warning install.sh scripts/package-release.sh scripts/check-docker-pins.sh scripts/build-release-binaries.sh scripts/check-release-compat.sh scripts/sign-release.sh scripts/dev-fetch-ci-build.sh $(ls packaging/nabiman-update scripts/prune-deployments.sh 2>/dev/null)
           fi
 
-  # What a tag would publish, built the way release.yml builds it (x86_64 here;
-  # the release workflow runs the same scripts on both architectures): the
-  # binaries linked against glibc 2.28, packaged, started as a package, and
-  # started again inside Rocky Linux 8 and Ubuntu 22.04.
+  # What a tag publishes. The release workflow does not build again: for a
+  # tagged commit it takes these two packages (artifacts package-<arch>-unsigned
+  # of the successful push run of that commit), checks them again and signs
+  # them. So this job is the release build: the binaries linked against glibc
+  # 2.28 in the pinned container, packaged, started as a package, and started
+  # again inside Rocky Linux 8 and Ubuntu 22.04, natively on both architectures
+  # (ubuntu-24.04-arm is a GitHub-hosted arm64 runner, free for public
+  # repositories; docs/release/README.md says what to do in a private one).
+  # No secrets, no write access: third-party build scripts run here.
   release-package:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: release-package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
-      ASSET: nabiman-linux-x86_64.tar.gz
+      ASSET: nabiman-linux-${{ matrix.arch }}.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,6 +149,7 @@ jobs:
         run: |
           npm ci --no-audit
           npm run build
+      # One fixed toolchain for release builds (the Dockerfile uses the same).
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
@@ -96,40 +158,84 @@ jobs:
           workspaces: backend
           key: glibc228
       - name: Build the release binaries against glibc 2.28
+        env:
+          # This commit, recorded in the binaries (build.rs); the release
+          # workflow refuses a package whose binaries name another commit.
+          NABIMAN_GIT_COMMIT: ${{ github.sha }}
         run: bash scripts/build-release-binaries.sh
+      # VERSION is v<Cargo version>: a release tag must equal it, so the package
+      # of the tagged commit already carries the tag's name.
       - name: Package and start the packaged server
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
+          echo "PACKAGE_VERSION=v$version" >> "$GITHUB_ENV"
           NABIMAN_VERSION="v$version" bash scripts/package-release.sh \
             backend/target/glibc228/release/nabiman-server frontend/build release
+          (cd release && sha256sum -c "$ASSET.sha256")
+          tar -tzf "release/$ASSET" | grep -Fx 'nabiman/static/index.html'
           python3 scripts/smoke-release.py "release/$ASSET"
+      # Fails when a binary needs a newer glibc than 2.28 or does not start there.
       - name: Runs on glibc 2.28 (Rocky Linux 8) and Ubuntu 22.04
         run: bash scripts/check-release-compat.sh "release/$ASSET"
+      - name: Validate the CycloneDX inventory
+        run: |
+          python3 -m venv "$RUNNER_TEMP/nabiman-sbom-validation"
+          "$RUNNER_TEMP/nabiman-sbom-validation/bin/pip" install --quiet 'jsonschema[format-nongpl]==4.23.0'
+          "$RUNNER_TEMP/nabiman-sbom-validation/bin/python" scripts/validate-sbom.py "release/$ASSET.cdx.json"
       - name: Release index for this package
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
-          python3 scripts/release-index.py "v$version" --release-dir release --allow-missing-arch \
+          python3 scripts/release-index.py "$PACKAGE_VERSION" --release-dir release --allow-missing-arch \
+            --out "$RUNNER_TEMP/release-index.json" \
             --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
-          cat release/release-index.json
-      # Unsigned (signing happens only in the release workflow): for trying a
-      # branch's package on a test host with install.sh --archive --insecure-skip-verify.
+          cat "$RUNNER_TEMP/release-index.json"
+      # The check the release workflow repeats on the downloaded artifact.
+      - name: The package is what a release would accept
+        run: |
+          python3 scripts/verify-ci-package.py release --arch "${{ matrix.arch }}" \
+            --commit "$GITHUB_SHA" --version "$PACKAGE_VERSION" --require-run
+      # Unsigned (signing happens only in the release workflow). Kept 14 days:
+      # a tag on this commit within that time is published from these files;
+      # later, the release workflow builds again. Also for trying a branch on a
+      # test host (install.sh --archive --insecure-skip-verify) and for the dev
+      # box (scripts/dev-fetch-ci-build.sh).
       - uses: actions/upload-artifact@v4
         with:
-          name: package-x86_64-unsigned
+          name: package-${{ matrix.arch }}-unsigned
           path: release/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
+  # Blocking: vulnerabilities, licences, bans and sources (backend/deny.toml).
+  # A yanked crate or an unmaintained notice is a warning here and an error
+  # in advisories-strict below (docs/security/dependencies.md).
   backend-dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Advisories, unmaintained crates, licences and sources (backend/deny.toml).
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: backend/Cargo.toml
           command: check
           arguments: --locked
+          command-arguments: -W unmaintained -W notice
+
+  # Not blocking: the full strict check (what the daily Advisories workflow
+  # runs), so a new advisory is seen on the push that meets it without
+  # stopping that push or a release. A failure shows as a warning on the run.
+  advisories-strict:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Every advisory, yanked crate and unmaintained notice
+        id: strict
+        run: python3 scripts/check-advisories.py
+      - name: Point at it without failing the run
+        if: failure() && steps.strict.conclusion == 'failure'
+        run: echo "::warning title=New dependency advisories (not blocking)::The strict advisory check found something new. See the summary of the advisories-strict job; docs/security/dependencies.md says what to do."
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -143,15 +249,16 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --no-audit
-      # What ships must be clean (first line). Test and lint tooling only runs
-      # here, so a moderate advisory that upstream has not fixed without a
-      # breaking change (2026-12: glob/minimatch under jest 30 and eslint 10)
-      # does not block CI; a high one does.
+      # Blocking: a high or critical advisory in what ships (first line), and a
+      # critical one in the build, test and lint tooling (second line: it never
+      # ships, but it runs here and writes the bundle; critical is where
+      # compromised packages are filed). Everything else is reported by
+      # advisories-strict and the daily Advisories workflow without blocking.
       - name: Audit frontend dependencies
         working-directory: frontend
         run: |
-          npm audit --omit=dev
-          npm audit --audit-level=high
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=critical
       - name: Build
         working-directory: frontend
         run: |
@@ -195,6 +302,18 @@ jobs:
           npm ci --no-audit
           npm run build
           npx --no-install playwright install --with-deps chromium
+      # The web interface asks the server about the host's Docker on every page
+      # load, and the server runs `docker info` on its HTTP worker
+      # (backend/src/containers.rs; scripts/smoke-worker-stall.py reproduces
+      # what follows). On a cold runner that takes 5-7 s, the worker's other
+      # connections get an empty 408, and an unrelated browser smoke fails.
+      # The fixtures below have no Docker; drop this step with the backend fix.
+      - name: No Docker for the fixture servers
+        run: |
+          mkdir -p "$RUNNER_TEMP/no-docker"
+          printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/no-docker/docker"
+          chmod +x "$RUNNER_TEMP/no-docker/docker"
+          echo "$RUNNER_TEMP/no-docker" >> "$GITHUB_PATH"
       - name: Verify non-root API and root service-control helper
         run: python3 scripts/smoke-privileged-helper.py
       - name: Verify OS accounts and crontab preservation in private chroot

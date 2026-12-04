@@ -1,0 +1,29 @@
+{
+  "about": "npm advisories that are known and accepted for now. scripts/check-advisories.py (the daily Advisories workflow and CI's non-blocking advisories-strict job) fails for any advisory that is not listed here, and for a listed one that reaches a production dependency. Each entry says why it is accepted and what removes it; delete the entry when the check reports it as no longer present. See docs/security/dependencies.md.",
+  "known": [
+    {
+      "id": "GHSA-3g3m-2fjr-6pw4",
+      "package": "glob",
+      "scope": "dev",
+      "reason": "glob: AbortSignal cancellation bypass (moderate). Only under jest 30 and eslint 10 (test and lint tooling, never shipped); the fixed glob needs a major version of jest. Goes with the next jest major."
+    },
+    {
+      "id": "GHSA-qxr8-q827-836c",
+      "package": "glob",
+      "scope": "dev",
+      "reason": "glob: ignore patterns without the brace expansion limit (moderate, denial of service by a crafted pattern). Patterns come from this repository's own jest and eslint configuration. Goes with the next jest major."
+    },
+    {
+      "id": "GHSA-g3hv-75wg-m249",
+      "package": "minimatch",
+      "scope": "dev",
+      "reason": "minimatch: slow matching of crafted glob parts (moderate, denial of service). Only under jest 30 and eslint 10, matching this repository's own patterns. Goes with the next jest and eslint majors."
+    },
+    {
+      "id": "GHSA-c859-jr93-m5j4",
+      "package": "minimatch",
+      "scope": "dev",
+      "reason": "minimatch.escape() output matches more or less than the literal (moderate). Lint and test tooling only; no shipped code calls it. Goes with the next jest and eslint majors."
+    }
+  ]
+}

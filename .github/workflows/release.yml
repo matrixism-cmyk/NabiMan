@@ -1,25 +1,163 @@
 name: Release
 
+# A v* tag publishes a release. The packages are the ones CI already built
+# and tested for the tagged commit (promotion); only when CI has none for
+# that commit are they built here (the `build` job, the path every release
+# took before). Steps, in docs/release/README.md:
+#
+#   resolve  cheap checks (tag = versions, changelog section, signing key),
+#            then asks which CI run built this commit   -> promote | build
+#   promote  downloads that run's two packages, verifies them again
+#   build    the full build and tests, only when there is nothing to promote
+#   publish  release index, signing, signature check, GitHub release
+#
+# Running it by hand (workflow_dispatch) rehearses all of it for a commit
+# without a tag: the same jobs and scripts, but the last job signs with a key
+# it makes and throws away, and publishes nothing. It never enters the
+# `release` environment, so it cannot reach the signing key.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      path:
+        description: 'auto: promote the CI packages when there are any; build: rehearse the full build path'
+        type: choice
+        options: [auto, build]
+        default: auto
 
-# Building runs third-party build scripts (npm, cargo); it gets no secrets and
-# no write access. Only the `publish` job sees the signing key.
+# Downloading and building run third-party code (npm, cargo) and files made
+# by another workflow run; those jobs get no secrets and no write access.
+# Only the `publish` job sees the signing key.
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read   # to list CI runs and their artifacts
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+      run_id: ${{ steps.decide.outputs.run_id }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release signing key is set up
+        run: python3 scripts/check-release-key.py
+
+      # A rehearsal has no tag: it uses the version the tag would have to be.
+      - name: Tag matches the package versions
+        id: version
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
+          npm_version=$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; else tag="v$cargo_version"; fi
+          echo "tag $tag, backend $cargo_version, frontend $npm_version"
+          test "$tag" = "v$cargo_version" && test "$tag" = "v$npm_version"
+          # The lock must agree too (cargo build --locked would fail much later).
+          grep -A1 '^name = "nabiman-server"$' backend/Cargo.lock | grep -Fx "version = \"$cargo_version\""
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # The tag's CHANGELOG.md section becomes the release notes (publish job).
+      - name: CHANGELOG has this version's release notes
+        run: python3 scripts/release-notes.py "${{ steps.version.outputs.tag }}" > /dev/null
+
+      - name: Base images pinned by digest
+        run: bash scripts/check-docker-pins.sh
+
+      # promote: a successful CI run of this repository, started by a push, for
+      #          exactly this commit, still holding both packages.
+      # build:   no such run (a docs-only commit skips CI), it was cancelled, or
+      #          its packages expired. A run that is still going is waited for
+      #          (40 minutes at most), and so is one that has not appeared yet
+      #          (45 seconds: a tag pushed together with its commit).
+      # A CI run that FAILED for this commit stops the release here: fix or
+      # re-run CI, then re-run this workflow.
+      - name: Promote the CI packages, or build?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.path == 'build' }}
+        run: |
+          if [ "$FORCE_BUILD" = true ]; then
+            echo "mode=build" >> "$GITHUB_OUTPUT"
+            echo "Rehearsing the full build path (asked for)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          answer=$(python3 scripts/ci-run-for-commit.py --sha "$GITHUB_SHA" --settle 45 --wait 2400 --interval 20)
+          echo "$answer"
+          field() { python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get(sys.argv[2]) or "")' "$answer" "$1"; }
+          decision=$(field decision)
+          case "$decision" in
+            promote) mode=promote ;;
+            build|wait) mode=build ;;   # wait: CI still not finished after 40 minutes
+            failed)
+              echo "::error title=CI failed for this commit::$(field reason). See $(field run_url). Fix or re-run CI, then re-run this workflow."
+              exit 1 ;;
+            *) echo "unexpected answer" >&2; exit 1 ;;
+          esac
+          { echo "mode=$mode"; echo "run_id=$(field run_id)"; } >> "$GITHUB_OUTPUT"
+          echo "**${mode}** for \`${GITHUB_SHA:0:12}\` (${{ steps.version.outputs.tag }}): $(field reason) $(field run_url)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The packages CI built for this commit, checked again before they are
+  # signed. On each architecture's own runner, so the binaries themselves say
+  # which commit and version they are.
+  promote:
+    needs: resolve
+    if: needs.resolve.outputs.mode == 'promote'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read   # to download the CI run's artifact
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the package CI built for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ needs.resolve.outputs.run_id }}" --repo "$GITHUB_REPOSITORY" \
+            --name "package-${{ matrix.arch }}-unsigned" --dir release
+          ls -l release
+      # Checksum, every file against the manifest, the files beside the archive,
+      # VERSION = the tag, packaging files = this checkout, and the commit and
+      # version the binaries report (scripts/verify-ci-package.py).
+      - name: Verify it is this commit's and this version's package
+        run: |
+          python3 scripts/verify-ci-package.py release --arch "${{ matrix.arch }}" \
+            --commit "$GITHUB_SHA" --version "${{ needs.resolve.outputs.tag }}" --require-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 5
+
   build:
-    # Native builds on both architectures: the release smoke test starts the
-    # packaged server, which a cross build could not do. The binaries are
-    # built inside an AlmaLinux 8 container (scripts/build-release-binaries.sh),
-    # so they need glibc 2.28, not the runner's: a later step starts the
-    # package in Rocky Linux 8 and Ubuntu 22.04 to prove it. ubuntu-24.04-arm is a
-    # GitHub-hosted arm64 runner (free for public repositories; a private
-    # repository needs a plan with arm64 larger runners, or switch this entry
-    # to `cross build --target aarch64-unknown-linux-gnu` on x86_64 and drop
-    # its smoke step; see docs/release/README.md).
+    # Only when there is nothing to promote. Native builds on both
+    # architectures: the release smoke test starts the packaged server, which a
+    # cross build could not do. The binaries are built inside an AlmaLinux 8
+    # container (scripts/build-release-binaries.sh), so they need glibc 2.28,
+    # not the runner's: a later step starts the package in Rocky Linux 8 and
+    # Ubuntu 22.04 to prove it. ubuntu-24.04-arm is a GitHub-hosted arm64
+    # runner (free for public repositories; a private repository needs a plan
+    # with arm64 larger runners, or switch this entry to
+    # `cross build --target aarch64-unknown-linux-gnu` on x86_64 and drop its
+    # smoke step; see docs/release/README.md).
+    needs: resolve
+    if: needs.resolve.outputs.mode == 'build'
     strategy:
       fail-fast: true
       matrix:
@@ -34,35 +172,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Release signing key is set up
-        run: python3 scripts/check-release-key.py
-
-      - name: Tag matches the package versions
-        run: |
-          tag=${GITHUB_REF_NAME#v}
-          cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n1)
-          npm_version=$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')
-          echo "tag $tag, backend $cargo_version, frontend $npm_version"
-          test "$tag" = "$cargo_version" && test "$tag" = "$npm_version"
-          # The lock must agree too (cargo build --locked would fail much later).
-          grep -A1 '^name = "nabiman-server"$' backend/Cargo.lock | grep -Fx "version = \"$tag\""
-
-      # The tag's CHANGELOG.md section becomes the release notes (publish job).
-      - name: CHANGELOG has this version's release notes
-        run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" > /dev/null
-
-      - name: Base images pinned by digest
-        run: bash scripts/check-docker-pins.sh
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      # The same blocking audit as CI (docs/security/dependencies.md).
       - name: Build frontend
         working-directory: frontend
         run: |
           npm ci --no-audit
-          npm audit --omit=dev
-          npm audit --audit-level=high
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=critical
           npm run typecheck
           npm run lint
           npm test -- --watch=false --runInBand
@@ -92,7 +211,7 @@ jobs:
 
       - name: Package
         env:
-          NABIMAN_VERSION: ${{ github.ref_name }}
+          NABIMAN_VERSION: ${{ needs.resolve.outputs.tag }}
         run: |
           bash scripts/package-release.sh \
             backend/target/glibc228/release/nabiman-server frontend/build release
@@ -117,14 +236,26 @@ jobs:
           "$RUNNER_TEMP/nabiman-sbom-validation/bin/python" scripts/test-nabiman-update.py
           "$RUNNER_TEMP/nabiman-sbom-validation/bin/python" scripts/validate-sbom.py "release/$ASSET.cdx.json"
 
+      # The same acceptance check as a promoted package.
+      - name: Verify it is this commit's and this version's package
+        run: |
+          python3 scripts/verify-ci-package.py release --arch "${{ matrix.arch }}" \
+            --commit "$GITHUB_SHA" --version "${{ needs.resolve.outputs.tag }}" --require-run
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.arch }}
           path: release/
           if-no-files-found: error
+          retention-days: 5
 
   publish:
-    needs: build
+    needs: [resolve, promote, build]
+    # A tag only, and only when one of the two paths delivered both packages.
+    if: >-
+      always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && needs.resolve.result == 'success'
+      && (needs.promote.result == 'success' || needs.build.result == 'success')
     runs-on: ubuntu-24.04
     # Protect this environment (Settings -> Environments -> release: required
     # reviewers, tag rule v*) and keep the signing secrets there, not repo-wide.
@@ -135,6 +266,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: release
           merge-multiple: true
       - name: Install minisign
@@ -146,33 +278,18 @@ jobs:
           python3 scripts/release-index.py "$GITHUB_REF_NAME" --release-dir release \
             --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
           cat release/release-index.json
-      - name: Sign release assets
+      # Signs every file and checks every signature with the repository's
+      # public key (scripts/sign-release.sh).
+      - name: Sign release assets and verify with the repository key
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-          TAG: ${{ github.ref_name }}
         run: |
           test -n "$MINISIGN_SECRET_KEY" || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }
-          cp install.sh release/install.sh
           key="$RUNNER_TEMP/minisign.key"
           (umask 077; printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
-          cd release
-          for f in *.tar.gz *.sha256 *.cdx.json *.manifest.json *.inventory.json *.licenses.json release-index.json verify-release.py install.sh; do
-            # The trusted comment is signed too: installers check file: and show version:.
-            if [ -n "$MINISIGN_PASSWORD" ]; then
-              printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m "$f" -t "nabiman version:$TAG file:$f"
-            else
-              minisign -S -s "$key" -m "$f" -t "nabiman version:$TAG file:$f" </dev/null
-            fi
-          done
-          rm -f "$key"
-      - name: Verify signatures with the repository key
-        run: |
-          cd release
-          for f in *.minisig; do minisign -V -p ../docs/release/nabiman-release.pub -m "${f%.minisig}"; done
-          for a in nabiman-linux-*.tar.gz; do
-            python3 ../scripts/verify-release.py "$a" --public-key-file ../docs/release/nabiman-release.pub --require-signature
-          done
+          trap 'rm -f "$key"' EXIT
+          bash scripts/sign-release.sh release "$GITHUB_REF_NAME" "$key" docs/release/nabiman-release.pub
       - name: Release notes from CHANGELOG.md
         run: python3 scripts/release-notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
       - name: Create Release
@@ -191,3 +308,46 @@ jobs:
             release/release-index.json
             release/verify-release.py
             release/install.sh
+
+  # workflow_dispatch only: everything `publish` does, except that the key is
+  # made here and thrown away and nothing is published. No environment, no
+  # secrets, read-only token.
+  rehearse:
+    needs: [resolve, promote, build]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch'
+      && needs.resolve.result == 'success'
+      && (needs.promote.result == 'success' || needs.build.result == 'success')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Release index
+        run: |
+          python3 scripts/release-index.py "${{ needs.resolve.outputs.tag }}" --release-dir release \
+            --released-at "$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+          cat release/release-index.json
+      - name: Sign with a throwaway key and verify (nothing is published)
+        run: |
+          minisign -G -W -p "$RUNNER_TEMP/throwaway.pub" -s "$RUNNER_TEMP/throwaway.key" >/dev/null
+          bash scripts/sign-release.sh release "${{ needs.resolve.outputs.tag }}" "$RUNNER_TEMP/throwaway.key" "$RUNNER_TEMP/throwaway.pub"
+          rm -f "$RUNNER_TEMP/throwaway.key"
+          # The real key must not accept what the throwaway key signed.
+          if python3 scripts/verify-release.py release/nabiman-linux-x86_64.tar.gz \
+               --public-key-file docs/release/nabiman-release.pub --require-signature 2>/dev/null; then
+            echo "the rehearsal signature verifies with the release key" >&2; exit 1
+          fi
+          python3 scripts/release-notes.py "${{ needs.resolve.outputs.tag }}" > "$RUNNER_TEMP/release-notes.md"
+          {
+            echo "### Rehearsal of ${{ needs.resolve.outputs.tag }} at \`${GITHUB_SHA:0:12}\` (path: ${{ needs.resolve.outputs.mode }})"
+            echo "Signed with a throwaway key and verified; **nothing was published**. What a tag would attach:"
+            echo '```'
+            (cd release && ls -l)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
