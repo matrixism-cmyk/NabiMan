@@ -1,3 +1,4 @@
+use crate::bounded_command::{deadline, OutputWithin};
 use super::config::OAuthConfig;
 use serde::Deserialize;
 
@@ -30,6 +31,7 @@ pub struct TokenResponse {
     pub access_token: String,
 }
 
+/// Blocks on `curl` (bounded): call it on the blocking pool.
 pub fn exchange_code(cfg: &OAuthConfig, code: &str) -> Result<TokenResponse, String> {
     let body = format!(
         "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&client_secret={}",
@@ -55,7 +57,7 @@ pub fn exchange_code(cfg: &OAuthConfig, code: &str) -> Result<TokenResponse, Str
             "10",
             &cfg.token_url,
         ])
-        .output()
+        .output_within(deadline::PROBE)
         .map_err(|e| format!("curl failed: {}", e))?;
 
     if !output.status.success() {
@@ -66,6 +68,7 @@ pub fn exchange_code(cfg: &OAuthConfig, code: &str) -> Result<TokenResponse, Str
     serde_json::from_str(&stdout).map_err(|e| format!("Invalid token response: {}", e))
 }
 
+/// Blocks on `curl` (bounded): call it on the blocking pool.
 pub fn fetch_userinfo(
     url: &str,
     access_token: &str,
@@ -83,7 +86,7 @@ pub fn fetch_userinfo(
             "10",
             url,
         ])
-        .output()
+        .output_within(deadline::PROBE)
         .map_err(|e| format!("curl failed: {}", e))?;
 
     if !output.status.success() {

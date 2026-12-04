@@ -3,7 +3,7 @@ use actix_web::{web, HttpResponse};
 use serde::Serialize;
 use std::time::Instant;
 
-use crate::bounded_command::{deadline, OutputOffThread, OutputWithin};
+use crate::bounded_command::{deadline, OutputWithin};
 
 #[derive(Serialize)]
 pub struct DnsStatus {
@@ -276,13 +276,16 @@ async fn dns_status() -> HttpResponse {
     }
 }
 
+static DNS: crate::availability::Probe = crate::availability::Probe::new("DNS service check");
+
+/// Asked by every page load: see `availability`.
 async fn dns_available() -> HttpResponse {
-    let running = std::process::Command::new("systemctl")
-        .args(["is-active", "nabidns-auth"])
-        .output_off_thread(deadline::QUICK).await
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    HttpResponse::Ok().json(ApiResponse::ok(running))
+    DNS.respond(|| {
+        let mut active = std::process::Command::new("systemctl");
+        active.args(["is-active", "nabidns-auth"]);
+        crate::availability::any_succeeds(vec![active])
+    })
+    .await
 }
 
 pub fn config(cfg: &mut web::ServiceConfig) {

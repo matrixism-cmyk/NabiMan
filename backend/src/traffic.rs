@@ -7,7 +7,7 @@ use sysinfo::Networks;
 async fn get_current_traffic() -> HttpResponse {
     let mut networks = Networks::new_with_refreshed_list();
     // Wait briefly and refresh for per-second rates
-    std::thread::sleep(std::time::Duration::from_secs(1));
+    actix_web::rt::time::sleep(std::time::Duration::from_secs(1)).await;
     networks.refresh();
 
     let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();

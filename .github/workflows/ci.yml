@@ -302,18 +302,19 @@ jobs:
           npm ci --no-audit
           npm run build
           npx --no-install playwright install --with-deps chromium
-      # The web interface asks the server about the host's Docker on every page
-      # load, and the server runs `docker info` on its HTTP worker
-      # (backend/src/containers.rs; scripts/smoke-worker-stall.py reproduces
-      # what follows). On a cold runner that takes 5-7 s, the worker's other
-      # connections get an empty 408, and an unrelated browser smoke fails.
-      # The fixtures below have no Docker; drop this step with the backend fix.
+      # The fixture servers below have no Docker, whatever the runner has: the
+      # web interface asks GET /api/containers/available on every page load, and
+      # a real `docker info` (5-7 s on a cold runner) would make the answer, and
+      # so the menu the browser smokes see, depend on the runner. It no longer
+      # stalls the server (scripts/smoke-worker-stall.py, below, holds that).
       - name: No Docker for the fixture servers
         run: |
           mkdir -p "$RUNNER_TEMP/no-docker"
           printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/no-docker/docker"
           chmod +x "$RUNNER_TEMP/no-docker/docker"
           echo "$RUNNER_TEMP/no-docker" >> "$GITHUB_PATH"
+      - name: A slow host tool neither stalls nor breaks other requests
+        run: NABIMAN_SMOKE_BINARY=backend/target/debug/nabiman-server python3 scripts/smoke-worker-stall.py
       - name: Verify non-root API and root service-control helper
         run: python3 scripts/smoke-privileged-helper.py
       - name: Verify OS accounts and crontab preservation in private chroot

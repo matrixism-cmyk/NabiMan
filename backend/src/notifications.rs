@@ -208,7 +208,9 @@ async fn test_channel(
         .message
         .as_deref()
         .unwrap_or("NabiMan test notification");
-    send_notification(&channels, "NabiMan Alert Test", msg);
+    // sendmail and curl (up to 10 s per webhook) run on the blocking pool.
+    let msg = msg.to_string();
+    let _ = web::block(move || send_notification(&channels, "NabiMan Alert Test", &msg)).await;
     HttpResponse::Ok().json(ApiResponse::ok("Test sent"))
 }
 

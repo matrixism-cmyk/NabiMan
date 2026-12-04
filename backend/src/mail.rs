@@ -1,3 +1,5 @@
+use crate::availability::{self, Probe};
+use crate::bounded_command::{deadline, OutputWithin};
 use crate::models::ApiResponse;
 use actix_web::{web, HttpResponse};
 use serde::Serialize;
@@ -28,29 +30,29 @@ pub struct MailStats {
     pub deferred: u32,
 }
 
+const MAIL_SERVERS: [(&str, &str); 3] = [
+    ("postfix", "master"),
+    ("sendmail", "sendmail"),
+    ("exim", "exim4"),
+];
+
+fn pgrep(process: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("pgrep");
+    cmd.arg("-x").arg(process);
+    cmd
+}
+
+/// Blocks (three `pgrep`s at most, each bounded): call it on the blocking pool.
 fn detect_mail_server() -> Option<&'static str> {
-    let checks = [
-        ("postfix", "master"),
-        ("sendmail", "sendmail"),
-        ("exim", "exim4"),
-    ];
-    for (name, proc) in &checks {
-        if std::process::Command::new("pgrep")
-            .arg("-x")
-            .arg(proc)
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-        {
-            return Some(name);
-        }
-    }
-    None
+    MAIL_SERVERS
+        .iter()
+        .find(|(_, process)| pgrep(process).output_within(deadline::QUICK).map(|o| o.status.success()).unwrap_or(false))
+        .map(|(name, _)| *name)
 }
 
 fn postfix_queue() -> (u32, Vec<MailQueueEntry>) {
     let output = std::process::Command::new("mailq")
-        .output()
+        .output_within(deadline::PROBE)
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
         .unwrap_or_default();
 
@@ -107,11 +109,11 @@ fn mail_stats_from_log() -> MailStats {
             "--no-pager",
             "-q",
         ])
-        .output()
+        .output_within(deadline::PROBE)
         .or_else(|_| {
             std::process::Command::new("journalctl")
                 .args(["-u", "postfix", "--since", "today", "--no-pager", "-q"])
-                .output()
+                .output_within(deadline::PROBE)
         })
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
         .unwrap_or_default();
@@ -133,24 +135,25 @@ fn mail_stats_from_log() -> MailStats {
 }
 
 async fn status() -> HttpResponse {
-    match detect_mail_server() {
-        Some(server) => {
+    // pgrep, mailq and journalctl in a row: on the blocking pool, each bounded.
+    let status = web::block(|| {
+        detect_mail_server().map(|server| {
             let (queue_count, queue_entries) = postfix_queue();
-            let stats = mail_stats_from_log();
-            HttpResponse::Ok().json(ApiResponse::ok(MailStatus {
-                running: true,
-                server: server.to_string(),
-                queue_count,
-                queue_entries,
-                stats,
-            }))
-        }
-        None => HttpResponse::Ok().json(ApiResponse::<MailStatus>::error("No mail server running")),
+            MailStatus { running: true, server: server.to_string(), queue_count, queue_entries, stats: mail_stats_from_log() }
+        })
+    });
+    match status.await {
+        Ok(Some(status)) => HttpResponse::Ok().json(ApiResponse::ok(status)),
+        Ok(None) => HttpResponse::Ok().json(ApiResponse::<MailStatus>::error("No mail server running")),
+        Err(_) => HttpResponse::Ok().json(ApiResponse::<MailStatus>::error("Mail status stopped unexpectedly")),
     }
 }
 
+static MAIL: Probe = Probe::new("mail server check");
+
+/// Asked by every page load: see `availability`.
 async fn available() -> HttpResponse {
-    HttpResponse::Ok().json(ApiResponse::ok(detect_mail_server().is_some()))
+    MAIL.respond(|| availability::any_succeeds(MAIL_SERVERS.iter().map(|(_, process)| pgrep(process)).collect())).await
 }
 
 pub fn config(cfg: &mut web::ServiceConfig) {

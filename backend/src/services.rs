@@ -1,10 +1,12 @@
 use crate::models::{ApiResponse, SystemService};
 use actix_web::{web, HttpResponse};
+use crate::bounded_command::{deadline, OutputOffThread};
 
-fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
+async fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new(cmd)
         .args(args)
-        .output()
+        .output_off_thread(deadline::PROBE)
+        .await
         .map_err(|e| format!("Failed to run {}: {}", cmd, e))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -25,7 +27,7 @@ async fn list_services() -> HttpResponse {
             "--no-pager",
             "--no-legend",
         ],
-    ) {
+    ).await {
         Ok(o) => o,
         Err(e) => return HttpResponse::Ok().json(ApiResponse::<Vec<SystemService>>::error(&e)),
     };
@@ -38,7 +40,7 @@ async fn list_services() -> HttpResponse {
             "--no-pager",
             "--no-legend",
         ],
-    )
+    ).await
     .unwrap_or_default();
 
     let enabled_map: std::collections::HashMap<String, bool> = enabled_output

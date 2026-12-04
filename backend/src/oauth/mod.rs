@@ -117,7 +117,10 @@ async fn callback(
     }
 
     // Step 1: Exchange authorization code for access token
-    let token_response = match exchange_code(&cfg, &query.code) {
+    // The identity provider is asked with `curl`: on the blocking pool, bounded.
+    let (asked, code) = (cfg.clone(), query.code.clone());
+    let exchanged = web::block(move || exchange_code(&asked, &code)).await;
+    let token_response = match exchanged.unwrap_or_else(|_| Err("stopped unexpectedly".into())) {
         Ok(t) => t,
         Err(e) => {
             return HttpResponse::Ok().json(ApiResponse::<()>::error(&format!(
@@ -129,7 +132,9 @@ async fn callback(
 
     // Step 2: Fetch user info using the access token
     let user_info = if !cfg.userinfo_url.is_empty() {
-        match fetch_userinfo(&cfg.userinfo_url, &token_response.access_token) {
+        let (url, token) = (cfg.userinfo_url.clone(), token_response.access_token.clone());
+        let fetched = web::block(move || fetch_userinfo(&url, &token)).await;
+        match fetched.unwrap_or_else(|_| Err("stopped unexpectedly".into())) {
             Ok(info) => info,
             Err(e) => {
                 return HttpResponse::Ok().json(ApiResponse::<()>::error(&format!(
