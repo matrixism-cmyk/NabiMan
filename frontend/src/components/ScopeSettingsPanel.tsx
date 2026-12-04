@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useModules } from '../shared/modules';
 import { apiRequest, useApi } from '../shared/api/useApi';
 import { useMecList } from '../hooks/mec/useMecApi';
 import { Tenant } from '../types/mec';
@@ -70,7 +71,9 @@ function ScopePolicy({ scope, canManage, tenant }: { scope: ScopeOption; canMana
 export default function ScopeSettingsPanel() {
   const { data: me } = useApi<MemberUser>('/api/users/me');
   const { data: servers, error: serverError } = useApi<{ id: string; name: string }[]>('/api/remote-servers');
-  const { data: tenants, error: tenantError } = useMecList<Tenant>('/api/mec/v1/tenants');
+  // With the MEC module off there are no tenants to ask for.
+  const mecOn = useModules().isEnabled('mec');
+  const { data: tenants, error: tenantError } = useMecList<Tenant>(mecOn ? '/api/mec/v1/tenants' : '');
   const [selected, setSelected] = useState('');
   const [members, setMembers] = useState(false);
   const { t } = useT();

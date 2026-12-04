@@ -171,11 +171,26 @@ export async function fetchWithRefresh(url: string, options: RequestInit = {}): 
       const retried = await send();
       assertCurrent(session);
       notifyMfaPolicy(retried);
+      notifyModuleDisabled(retried);
       return retried;
     }
   }
   notifyMfaPolicy(res);
+  notifyModuleDisabled(res);
   return res;
+}
+/**
+ * A call into a module that is switched off is answered 404 `MODULE_DISABLED`
+ * (NabiMan's envelope, or MEC's): the page is told, so it asks for the module
+ * list again and puts away what is no longer there. The caller still gets the answer.
+ */
+function notifyModuleDisabled(res: Response) {
+  if (res.status !== 404 || typeof res.clone !== 'function' || !res.headers?.get?.('content-type')?.includes('json')) return;
+  res.clone().json().then((body) => {
+    if ((body?.data?.code ?? body?.error?.code) !== 'MODULE_DISABLED') return;
+    const module = body?.data?.module ?? body?.error?.details?.module ?? null;
+    window.dispatchEvent(new CustomEvent('nabiman_module_disabled', { detail: { module } }));
+  }).catch(() => { /* not JSON after all: not a module's refusal */ });
 }
 function notifyMfaPolicy(res: Response) {
   if (res.status === 403 && res.headers?.get("X-Nabiman-MFA-Required") === "1") {

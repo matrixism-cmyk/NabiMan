@@ -11,6 +11,7 @@ import RemoteWorkspace from './remote/RemoteWorkspace';
 const PasskeyPanel = lazy(() => import('./PasskeyPanel'));
 const ClaudeChatPanel = lazy(() => import('./claude/ClaudeChatPanel'));
 const AppSettingsPanel = lazy(() => import('./AppSettingsPanel'));
+const ModulesPanel = lazy(() => import('./modules/ModulesPanel'));
 const ClaudeSettingsPanel = lazy(() => import('./claude/ClaudeSettingsPanel'));
 const LoginSessionsPanel = lazy(() => import('./LoginSessionsPanel'));
 const NetworkPanel = lazy(() => import('./NetworkPanel'));
@@ -92,6 +93,7 @@ function panelFor(activeTab: Tab, onNavigate: Props['onNavigate'], onEnterFocus:
     case 'mfa': return <><MfaPanel /><PasskeyPanel /></>;
     case 'claudeChat': return <ClaudeChatPanel />;
     case 'appSettings': return <AppSettingsPanel />;
+    case 'modules': return <ModulesPanel />;
     case 'claudeSettings': return <ClaudeSettingsPanel />;
     case 'loginSessions': return <LoginSessionsPanel />;
     case 'server': return <ServerStatusPanel />;

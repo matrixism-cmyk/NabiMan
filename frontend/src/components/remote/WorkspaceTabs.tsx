@@ -4,6 +4,7 @@ import { useT } from '../../shared/i18n';
 import { hasFiles, hasShell, hasTerminal } from './protocols';
 import { OverviewView, Selection, ServerView } from './workspaceState';
 import { assignedTo, useMember, useSharing } from './member';
+import { useModuleVisible } from '../../shared/modules';
 
 interface Props {
   selection: Selection;
@@ -29,6 +30,7 @@ export default function WorkspaceTabs({
   const { t } = useT();
   const member = useMember();
   const sharing = useSharing();
+  const recordings = useModuleVisible('recording');
   const tab = (view: ServerView, label: React.ReactNode) => (
     <button className={serverView === view ? 'is-active' : ''} onClick={() => onServerView(view)}>{label}</button>
   );
@@ -44,7 +46,7 @@ export default function WorkspaceTabs({
           {overview('sessions', <>{t('remote.sessionsTab')} {allSessions > 0 && <em>{allSessions}</em>}</>)}
           {(sharing.sessions || sharing.files) && overview('links', t('share.panelTab'))}
           {!member && overview('keys', t('remote.sshKey'))}
-          {!member && overview('recordings', t('remote.rec.tab'))}
+          {!member && recordings && overview('recordings', t('remote.rec.tab'))}
           {serial && overview('serial', t('remote.serialTab'))}
           {overview('settings', t('common.settings'))}
         </>

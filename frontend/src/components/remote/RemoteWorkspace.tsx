@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '../../shared/api/useApi';
+import { useModules } from '../../shared/modules';
 import { RemoteServer } from './remoteTypes';
 import { useT } from '../../shared/i18n';
 import TerminalView, { TerminalStatus, TerminalViewHandle } from '../terminal/TerminalView';
@@ -50,9 +51,13 @@ installPanelZoom();
 export default function RemoteWorkspace() {
   const { t } = useT();
   const member = useMember();
-  const { data: consoles, refetch: refetchConsoles } = useApi<VmConsole[]>('/api/remote/consoles');
+  // A module that is off or hidden shows nothing here and is asked nothing.
+  const modules = useModules();
+  const consoleOn = modules.isVisible('console');
+  const { data: consoles, refetch: refetchConsoles } = useApi<VmConsole[]>(consoleOn ? '/api/remote/consoles' : '');
   const { data: me } = useApi<{ role: string }>('/api/users/me');
   const canManageConsoles = me?.role === 'admin';
+  const serialOn = canManageConsoles && modules.isVisible('serial');
   const { openTerminal } = useTerminalWindows();
   const viewRef = useRef<TerminalViewHandle>(null);
   const consoleViews = useRef<ConsoleViewsHandle>(null);
@@ -63,7 +68,9 @@ export default function RemoteWorkspace() {
   const [restored] = useState(readPaneState);
   const [selection, setSelection] = useState<Selection>(readSelection);
   const [chosenView, setServerView] = useState<ServerView>(restored.view);
-  const [overviewView, setOverviewView] = useState<OverviewView>('summary');
+  const [overviewChosen, setOverviewView] = useState<OverviewView>('summary');
+  // A tab whose module went away falls back to the summary.
+  const overviewView: OverviewView = (overviewChosen === 'recordings' && !modules.isVisible('recording')) || (overviewChosen === 'serial' && !serialOn) ? 'summary' : overviewChosen;
   const [manualPassword, setManualPassword] = useState(false);
   const [joinSessionId, setJoinSessionId] = useState<string | undefined>(restored.join);
   const [connected, setConnected] = useState<Set<string>>(() => new Set(restored.connected));
@@ -103,10 +110,11 @@ export default function RemoteWorkspace() {
   // Nothing selected that is gone (a deleted server) or not a member's to have.
   useEffect(() => {
     if ((selection.kind === 'server' && servers.length > 0 && !selectedServer)
-      || (member && selection.kind === 'local')) {
+      || (member && selection.kind === 'local')
+      || (!consoleOn && (selection.kind === 'console' || selection.kind === 'console-form'))) {
       setSelection({ kind: 'overview' });
     }
-  }, [selection, servers, selectedServer, member]);
+  }, [selection, servers, selectedServer, member, consoleOn]);
   // A target opens on the sessions already running there, not on a terminal.
   const select = useCallback((next: Selection, view: ServerView = 'sessions') => {
     setSelection(next);
@@ -165,9 +173,9 @@ export default function RemoteWorkspace() {
         filter={filter}
         checkingAll={checkingAll}
         localSessions={localCount}
-        consoles={consoles || []}
+        consoles={(consoleOn && consoles) || []}
         canManageConsoles={canManageConsoles}
-        canAddConsole={me?.role === 'admin' || me?.role === 'remote'}
+        canAddConsole={consoleOn && (me?.role === 'admin' || me?.role === 'remote')}
         onAddConsole={() => select({ kind: 'console-form', edit: null })}
         onConsoleAction={(c, action) => { void consoleViews.current?.act(c, action); }}
         sessionsFor={countFor}
@@ -184,7 +192,7 @@ export default function RemoteWorkspace() {
           <WorkspaceTitle title={headTitle} sub={headSub} server={selectedServer} onBack={compact ? showList : undefined} />
           <WorkspaceTabs selection={selection} server={selectedServer} overviewView={overviewView}
             onOverviewView={setOverviewView} serverView={serverView} onServerView={setServerView}
-            allSessions={sessions.length} liveCount={liveCount} serial={canManageConsoles} />
+            allSessions={sessions.length} liveCount={liveCount} serial={serialOn} />
           {/* A VM console carries its own bar (settings, share, …), so the
               header's actions — just a lone ⚙ there — are left off for it. */}
           {selection.kind !== 'console' && selection.kind !== 'console-form' && (
@@ -197,7 +205,7 @@ export default function RemoteWorkspace() {
               onShareSession={() => { setShareTarget(currentSessionId); setShowShare(true); }}
               onShareFiles={serverView === 'files' && selectedServer ? () => setShareFiles(true) : undefined}
               onSettings={() => setShowSettings(true)}
-              serialDevices={canManageConsoles && sessions.find(s => s.id === currentSessionId)?.label === 'local'}
+              serialDevices={serialOn && sessions.find(s => s.id === currentSessionId)?.label === 'local'}
               files={compact && showTerminalPane && terminalVisible && filesScope(terminalTarget)
                 ? { open: filesOpen, toggle: () => setFilesOpen(o => !o) } : undefined} />
           )}
@@ -262,15 +270,17 @@ export default function RemoteWorkspace() {
               setConnected(prev => new Set(prev).add(adhocKey(target)));
             }} />
           )}
-          <ConsoleViews ref={consoleViews} selection={selection} consoles={consoles} canManage={canManageConsoles}
-            select={select} showWork={showWork} refetch={refetchConsoles} />
+          {consoleOn && (
+            <ConsoleViews ref={consoleViews} selection={selection} consoles={consoles} canManage={canManageConsoles}
+              select={select} showWork={showWork} refetch={refetchConsoles} />
+          )}
           {isServerTarget && selectedServer && (
             <ServerViews server={selectedServer} view={serverView} onChanged={refetchServers}
               onDeleted={() => { refetchServers(); select({ kind: 'overview' }); }} />
           )}
         </div>
       </section>
-      <SerialKeeper enabled={canManageConsoles} sessions={sessionData} />
+      <SerialKeeper enabled={serialOn} sessions={sessionData} />
       {shareFiles && selectedServer && (
         <ShareDialog serverId={selectedServer.id} sessionLabel={`${selectedServer.name} · ${headSub}`} onClose={() => setShareFiles(false)} />
       )}

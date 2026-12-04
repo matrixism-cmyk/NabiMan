@@ -87,11 +87,12 @@ function configLanguage(lower: string): string | null {
   return null;
 }
 
-export function previewOf(name: string): PreviewSpec | null {
+/** `office` false: the document-preview module is off or hidden, so those files are downloaded like any other. */
+export function previewOf(name: string, office = true): PreviewSpec | null {
   const ext = extensionOf(name);
   if (IMAGES[ext]) return { kind: 'image', mime: IMAGES[ext], maxBytes: 50 * MB };
   if (ext === 'pdf') return { kind: 'pdf', mime: 'application/pdf', maxBytes: 100 * MB };
-  if (OFFICE.has(ext)) return { kind: 'office', mime: 'application/octet-stream', maxBytes: 50 * MB };
+  if (OFFICE.has(ext)) return office ? { kind: 'office', mime: 'application/octet-stream', maxBytes: 50 * MB } : null;
   if (VIDEO.has(ext)) return { kind: 'video', mime: '', maxBytes: Infinity };
   if (AUDIO.has(ext)) return { kind: 'audio', mime: '', maxBytes: Infinity };
   if (ZIP.has(ext)) return { kind: 'zip', mime: '', maxBytes: Infinity };

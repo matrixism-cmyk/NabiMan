@@ -46,8 +46,8 @@ export function takeStep(step: Step, go: { changePassword: () => void; navigate:
   }
 }
 
-/** Steps whose screen this account does not have. */
-export function unavailableSteps(hidden: Set<Tab>): Step[] {
+/** Steps whose screen this account does not have; the guide is the Claude module's (`guide` false: off or hidden). */
+export function unavailableSteps(hidden: Set<Tab>, guide = true): Step[] {
   const needs: [Step, Tab][] = [['server', 'remote'], ['terminal', 'remote'], ['backup', 'backup'], ['users', 'usermgmt'], ['guide', 'remote']];
-  return needs.filter(([, tab]) => hidden.has(tab)).map(([step]) => step);
+  return needs.filter(([step, tab]) => hidden.has(tab) || (step === 'guide' && !guide)).map(([step]) => step);
 }

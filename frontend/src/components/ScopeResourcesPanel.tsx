@@ -1,4 +1,5 @@
 import DelegatedManagedGrant from './mec/DelegatedManagedGrant';
+import { useModules } from '../shared/modules';
 import HostTrustForm from './remote/HostTrustForm';
 import { useT } from '../i18n';
 import React, { useState } from 'react';
@@ -14,7 +15,9 @@ export default function ScopeResourcesPanel({ kind }: { kind: 'server' | 'tenant
   const [trustId, setTrustId] = useState('');
   const { data: me } = useApi<MemberUser>('/api/users/me');
   const { data: servers, error: serverError, refetch: reloadServers } = useApi<RemoteServer[]>(kind === 'server' ? '/api/remote-servers' : '');
-  const { data: tenants, error: tenantError } = useMecList<{ id: string; display_name: string; namespace: string }>(kind === 'tenant' ? '/api/mec/v1/tenants' : '');
+  // With the MEC module off there are no tenants to ask for.
+  const mecOn = useModules().isEnabled('mec');
+  const { data: tenants, error: tenantError } = useMecList<{ id: string; display_name: string; namespace: string }>(kind === 'tenant' && mecOn ? '/api/mec/v1/tenants' : '');
   const [busy, setBusy] = useState(false);
   const [output, setOutput] = useState('');
   const [selected, setSelected] = useState('');

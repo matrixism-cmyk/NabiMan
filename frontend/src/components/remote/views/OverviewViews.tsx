@@ -6,6 +6,7 @@ import RwView from '../RwView';
 import SessionsView, { SessionInfo } from '../SessionsView';
 import { SshKeyPanel } from '../SshKeyComponents';
 import { useMember } from '../member';
+import { useModules } from '../../../shared/modules';
 import { zoomStyle } from '../panelZoom';
 import type { OverviewView } from '../workspaceState';
 import ClaudeViews, { ClaudeStartButton } from './ClaudeViews';
@@ -30,19 +31,22 @@ export default function OverviewViews({
   view, sessions, currentSessionId, onRefresh, onAttach, onPopOut, onShare, claudeStart, onClaudeStart,
 }: Props) {
   const member = useMember();
+  // A tab of a module that is off or hidden is not there: neither is its page.
+  const modules = useModules();
+  const claudeOn = modules.isVisible('claude');
   return (
     <RwView region={`overview:${view}`} resetKey={view} className="rw-view rw-view-scroll" data-zoom-key="sessions" style={zoomStyle('sessions')}>
       {view === 'summary' && <MultiServerDashboard />}
       {view === 'sessions' && (
         <SessionsView sessions={sessions} currentSessionId={currentSessionId}
           onRefresh={onRefresh} onAttach={onAttach} onPopOut={onPopOut} onShare={onShare}
-          actions={member ? undefined : <ClaudeStartButton onClick={() => onClaudeStart(true)} />} />
+          actions={member || !claudeOn ? undefined : <ClaudeStartButton onClick={() => onClaudeStart(true)} />} />
       )}
-      <ClaudeViews open={claudeStart} onClose={() => onClaudeStart(false)} onStarted={onRefresh} />
+      <ClaudeViews open={claudeStart && claudeOn} onClose={() => onClaudeStart(false)} onStarted={onRefresh} />
       {view === 'links' && <ShareLinksPanel />}
       {view === 'keys' && <SshKeyPanel />}
-      <RecordingViews view={view} />
-      <SerialViews view={view} />
+      {modules.isVisible('recording') && <RecordingViews view={view} />}
+      {modules.isVisible('serial') && <SerialViews view={view} />}
       {view === 'settings' && <RemoteSettingsView />}
     </RwView>
   );

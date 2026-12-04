@@ -10,7 +10,7 @@ export type Tab =
   | 'mecDashboard' | 'mecNoc' | 'mecLive' | 'mecTenants' | 'mecNodes' | 'mecGpu' | 'mecFirewall'
   | 'mecStorage' | 'mecIngress' | 'mecJobs' | 'mecAudit' | 'mecHealth'
   | 'mecSettings' | 'mecDiscovery' | 'mecUsers' | 'mecRack'
-  | 'claudeChat' | 'claudeSettings' | 'appSettings' | 'systemUpdate';
+  | 'claudeChat' | 'claudeSettings' | 'appSettings' | 'modules' | 'systemUpdate';
 
 export type Category =
   | 'administration' | 'dashboard' | 'monitoring' | 'management' | 'security' | 'system' | 'remote' | 'mec' | 'claude';
@@ -28,6 +28,7 @@ export const categories: CatDef[] = [
     { key: 'loginSessions', labelKey: 'loginSessions.title' },
     { key: 'mfa', labelKey: 'mfa.title' },
     { key: 'appSettings', labelKey: 'tab.appSettings' },
+    { key: 'modules', labelKey: 'tab.modules' },
   ]},
   { key: 'dashboard', labelKey: 'cat.dashboard', tabs: [
     { key: 'server', labelKey: 'tab.serverStatus' },

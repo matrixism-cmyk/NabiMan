@@ -130,6 +130,14 @@ export default function UpdatePanel() {
                 </td>
               </tr>
             ))}
+            {(data.modules || []).map((m) => (
+              <tr key={`module:${m.id}`} className="update-module-row">
+                <td>{t(m.name)}</td>
+                <td colSpan={2}><span className="text-secondary">{t('modules.coreIncluded')}</span></td>
+                <td><span className={`status-badge ${m.state === 'off' ? 'update-unknown' : 'up'}`}>{t(`modules.state.${m.state}`)}</span></td>
+                <td />
+              </tr>
+            ))}
           </tbody>
         </table>
         {core?.status === 'update_available' && packaged && data.apply.available && <p className="text-secondary update-hint">{t('update.restartNote')}</p>}

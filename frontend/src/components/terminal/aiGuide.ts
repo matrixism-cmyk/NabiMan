@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useModuleVisible } from '../../shared/modules';
 import { apiRequest } from '../../shared/api/useApi';
 import { useMember } from '../remote/member';
 
@@ -45,7 +46,9 @@ export function fetchGuide(sessionId: string): Promise<OrchestrationGuide> {
  * is asked (once for the whole page).
  */
 export function useGuideAllowed(): boolean | null {
-  const member = useMember();
+  // The guide is the Claude module's: off or hidden is as good as not allowed.
+  const hidden = !useModuleVisible('claude');
+  const member = useMember() || hidden;
   const [allowed, setAllowed] = useState<boolean | null>(member ? false : null);
   useEffect(() => {
     if (member) { setAllowed(false); return; }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useState, useEffect, useMemo } from 'react';
 import './App.css';
 import './components.css';
 import './design.css';
@@ -29,12 +29,15 @@ import { DEFAULT_GRANTS } from './components/remote/member';
 import CommandPalette from './components/CommandPalette';
 import LanguageSelector from './shared/ui/LanguageSelector';
 import { guardedLeave } from './shared/ui/leaveGuard';
+import ModuleNoticeBar from './components/modules/ModuleNoticeBar';
+import { useVisibleNav } from './hooks/useVisibleNav';
 import { Tab, Category, CatDef, categories } from './nav';
 import { apiPost, clearToken, hasSession, useApi } from './shared/api/useApi';
+import { ModulesProvider, MyViewButton, useModules } from './shared/modules';
 import { useT } from './i18n';
 import { ThemeProvider, ThemeSelector } from './shared/theme';
 import { ErrorBoundary } from './shared/ui/ErrorBoundary';
-import { injectFeedbackWidget, useBranding } from './shared/branding/branding';
+import { injectFeedbackWidget } from './shared/branding/branding';
 
 /** Parse the URL hash (#category/tab) into a valid cat/tab pair, or null. */
 function parseHash(): { cat: Category; tab: Tab } | null {
@@ -59,7 +62,6 @@ function App() {
   const [showChangePw, setShowChangePw] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
-  const [hiddenTabs, setHiddenTabs] = useState<Set<Tab>>(new Set());
   // Focus mode: edge-to-edge, content-only view (shared with the remote shell).
   const { focusMode, enterFocus, exitFocus } = useFocusMode();
   const [chromeHidden, setChromeHidden] = useChromeHidden();
@@ -68,17 +70,33 @@ function App() {
   const [standalone] = useState(isStandaloneRemote);
   // /remote#file/<server>/<path>: a link to one file, kept through signing in.
   const fileLink = useMemo(() => openedFileLink(loggedIn), [loggedIn]);
+  const { data: currentUser, refetch: refetchCurrentUser } = useApi<MemberUser>(loggedIn ? '/api/users/me' : '');
+  useEffect(() => {
+    const changed = () => { refetchCurrentUser(); };
+    window.addEventListener('nabiman_mfa_required', changed);
+    return () => window.removeEventListener('nabiman_mfa_required', changed);
+  }, [refetchCurrentUser]);
+  // A remote-only member gets the remote workspace and nothing else, at /remote.
+  const member = currentUser?.role === 'remote';
+  const scoped = !!currentUser && currentUser.role !== 'admin' && !member && (currentUser.scope_restricted || currentUser.memberships.length > 0);
+  const full = loggedIn && currentUser && !scoped && !member;
+  // The menu this account gets, and what to say when the view asked for is a module's that is hidden or off.
+  const modules = useModules();
+  const go = useCallback((cat: Category, tab: Tab) => { setActiveCat(cat); setActiveTab(tab); }, []);
+  const { hiddenTabs, visibleCategories, branding, notice, dismissNotice, arrive } = useVisibleNav({
+    ready: Boolean(loggedIn && currentUser && modules.ready), role: currentUser?.role, scoped, full: Boolean(full), activeCat, activeTab, go });
+  const firstRun = useFirstRun(currentUser?.username ?? null, Boolean(full && currentUser?.role === 'admin' && !isStandaloneRemote()));
   // Deep-linking: restore view from the URL hash on load and on back/forward.
   useEffect(() => {
     if (standalone) return undefined;
     const apply = () => {
       const p = parseHash();
-      if (p) { setActiveCat(p.cat); setActiveTab(p.tab); }
+      if (p) { setActiveCat(p.cat); setActiveTab(p.tab); arrive(p.tab); }
     };
     apply();
     window.addEventListener('hashchange', apply);
     return () => window.removeEventListener('hashchange', apply);
-  }, [standalone]);
+  }, [standalone, arrive]);
   // Keep the URL hash in sync so a refresh or shared link reopens the same view.
   useEffect(() => {
     if (standalone || isStandaloneRemote()) return;
@@ -98,73 +116,9 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const { data: currentUser, refetch: refetchCurrentUser } = useApi<MemberUser>(loggedIn ? '/api/users/me' : '');
-  useEffect(() => {
-    const changed = () => { refetchCurrentUser(); };
-    window.addEventListener('nabiman_mfa_required', changed);
-    return () => window.removeEventListener('nabiman_mfa_required', changed);
-  }, [refetchCurrentUser]);
-  // A remote-only member gets the remote workspace and nothing else, at /remote.
-  const member = currentUser?.role === 'remote';
-  const scoped = !!currentUser && currentUser.role !== 'admin' && !member && (currentUser.scope_restricted || currentUser.memberships.length > 0);
-  const full = loggedIn && currentUser && !scoped && !member;
-  const firstRun = useFirstRun(currentUser?.username ?? null, Boolean(full && currentUser?.role === 'admin' && !isStandaloneRemote()));
-  const { data: dockerAvailable } = useApi<boolean>(full ? '/api/containers/available' : '');
-  const { data: dbAvailable } = useApi<boolean>(full ? '/api/database/available' : '');
-  const { data: mailAvailable } = useApi<boolean>(full ? '/api/mail/available' : '');
-  const { data: dnsAvailable } = useApi<boolean>(full ? '/api/dns/available' : '');
-  // The install's branding: its name, a feedback widget for administrators when one is configured, and whether it has the rack page.
-  const branding = useBranding(Boolean(full));
   useEffect(() => {
     if (member && !isStandaloneRemote()) window.history.replaceState(null, '', '/remote');
   }, [member]);
-  useEffect(() => {
-    const hidden = new Set<Tab>();
-    if (dockerAvailable === false) hidden.add('containers');
-    if (dbAvailable === false) hidden.add('database');
-    if (mailAvailable === false) hidden.add('mail');
-    if (dnsAvailable === false) hidden.add('dns');
-    if (!branding?.rack) hidden.add('mecRack');
-    if (currentUser?.role === 'viewer' || currentUser?.role === 'operator') {
-      hidden.add('backup'); hidden.add('systemUpdate');
-      hidden.add('audit');
-      hidden.add('files');
-      hidden.add('config');
-      hidden.add('vhost');
-      hidden.add('remote');
-      hidden.add('claudeChat');
-      hidden.add('appSettings');
-      hidden.add('claudeSettings');
-    }
-    if (currentUser?.role === 'operator') {
-      for (const tab of ['cron', 'backup', 'packages', 'database', 'usermgmt', 'enterpriseauth', 'accounts'] as Tab[]) {
-        hidden.add(tab);
-      }
-    }
-    if (scoped) {
-      const allowed = new Set<Tab>(['usermgmt', 'scopeSettings', 'loginSessions', 'mfa', 'remote', 'mecTenants']);
-      hidden.clear();
-      categories.forEach(c => c.tabs.forEach(tab => { if (!allowed.has(tab.key)) hidden.add(tab.key); }));
-    }
-    setHiddenTabs(hidden);
-  }, [dockerAvailable, dbAvailable, mailAvailable, dnsAvailable, branding?.rack, currentUser, scoped]);
-
-  const visibleCategories = useMemo(() => {
-    return categories
-      .map(cat => ({ ...cat, labelKey: cat.key === 'administration' && currentUser?.role !== 'admin' ? 'cat.scopeAdministration' : cat.labelKey, tabs: cat.tabs.filter(tab => scoped
-        ? ['usermgmt', 'scopeSettings', 'loginSessions', 'mfa', 'remote', 'mecTenants'].includes(tab.key) : !hiddenTabs.has(tab.key)) }))
-      .filter(cat => cat.tabs.length > 0);
-  }, [hiddenTabs, scoped, currentUser?.role]);
-
-  useEffect(() => {
-    if (!loggedIn || !currentUser) return;
-    const cat = visibleCategories.find(c => c.key === activeCat);
-    if (!cat || !cat.tabs.some(t => t.key === activeTab)) {
-      const fallback = visibleCategories[0];
-      if (fallback) { setActiveCat(fallback.key); setActiveTab(fallback.tabs[0].key); }
-    }
-  }, [loggedIn, currentUser, visibleCategories, activeCat, activeTab]);
-
   const handleLogout = async () => {
     const request = apiPost('/api/auth/logout', {});
     clearToken();
@@ -190,7 +144,7 @@ function App() {
 
   if (!loggedIn) return <LoginScreen onLogin={() => setLoggedIn(true)} />;
 
-  if (!currentUser) return <div className="panel loading">{t('app.checkingAccess')}</div>;
+  if (!currentUser || !modules.ready) return <div className="panel loading">{t('app.checkingAccess')}</div>;
 
   if (currentUser.mfa_blocked) return <main className="app">
     <p role="alert">{t('mfa.policyGate')}</p>
@@ -263,6 +217,7 @@ function App() {
           <LanguageSelector />
           <button className="btn btn-secondary" title={t('app.commandPalette')} onClick={() => setShowPalette(true)}>⌘K</button>
           <button className="btn btn-secondary" title={t('app.focusMode')} onClick={enterFocus}>⛶</button>
+          <MyViewButton />
           <button className="btn btn-secondary" onClick={() => setShowChangePw(true)}>{t('app.changePassword')}</button>
           {full && currentUser.role === 'admin' && <button className="btn btn-secondary" onClick={firstRun.show}>{t('app.firstRun')}</button>}
           <button className="btn btn-secondary" onClick={() => setShowAbout(true)}>{t('app.about')}</button>
@@ -271,6 +226,7 @@ function App() {
       </header>
       <LicenseBanner enabled={currentUser.role === 'admin' && !scoped && !hiddenTabs.has('license')}
         onOpen={() => navigateTo('system', 'license')} />
+      <ModuleNoticeBar notice={notice} onDismiss={dismissNotice} />
       <div className="app-body">
         {/* Folding the logo and the menu away: a small tab in the gap under the
             menu, where the one that unfolds them (▾, at the top) will be. */}
@@ -309,7 +265,7 @@ function App() {
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} branding={branding}
         onOpenLicense={hiddenTabs.has('license') || scoped ? undefined : () => navigateTo('system', 'license')} />}
-      {firstRun.open && !focusMode && <FirstRunGuide done={firstRun.done} unavailable={unavailableSteps(hiddenTabs)} onDismiss={firstRun.dismiss}
+      {firstRun.open && !focusMode && <FirstRunGuide done={firstRun.done} unavailable={unavailableSteps(hiddenTabs, modules.isVisible('claude'))} onDismiss={firstRun.dismiss}
         onStep={(step) => { firstRun.markDone(step); takeStep(step, { changePassword: () => setShowChangePw(true), navigate: navigateTo }); }} />}
       {idle.secondsLeft !== null && <IdleWarning seconds={idle.secondsLeft} onStay={idle.stay} />}
       {showPalette && (
@@ -333,7 +289,7 @@ function App() {
 function AppWithProviders() {
   return (
     <ThemeProvider>
-      <App />
+      <ModulesProvider><App /></ModulesProvider>
     </ThemeProvider>
   );
 }

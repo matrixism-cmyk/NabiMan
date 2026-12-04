@@ -5,6 +5,7 @@ import { useT } from '../../../shared/i18n';
 import { forgetDictationAvailability } from './sockets';
 import PauseField from './PauseField';
 import VoiceLockField from './VoiceLockField';
+import { useModuleVisible } from '../../../shared/modules';
 
 interface Setup {
   available: boolean;
@@ -29,6 +30,11 @@ const LANGUAGES = ['korean', 'english', 'japanese', 'chinese', 'auto'];
  * Others never see this section.
  */
 export default function DictationSettings() {
+  // The voice module off or hidden: no section, and its settings are not asked for.
+  return useModuleVisible('voice') ? <DictationSettingsForm /> : null;
+}
+
+function DictationSettingsForm() {
   const { t } = useT();
   const [setup, setSetup] = useState<Setup | null>(null);
   const [url, setUrl] = useState('');
