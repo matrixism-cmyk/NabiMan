@@ -353,7 +353,7 @@ PREFIX/releases/current/packaging/nabiman-managed-setup --prefix PREFIX \
 # 그리고 평소처럼 재시작 (setup은 재시작하지 않습니다)
 ```
 
-`releases/dev-<커밋>/`이 생기고 `current`가 그쪽으로, `previous`가 직전 것으로 바뀝니다. 화면은 설치된 버전 목록에 `dev-<커밋>`을 보여 주고 "개발 빌드"로 표시합니다. 그 상태에서 더 새로운 릴리스가 나오면 단추로 설치할 수 있고(`previous`는 개발 빌드가 되어 "이전 버전으로 되돌리기"로 돌아올 수 있음), `nabiman-update`는 개발 빌드(`dev-*`)에서 릴리스로 갈 때 낮은 버전 검사(`--allow-downgrade`)를 하지 않습니다. 오래된 폴더는 `KEEP`개를 넘으면 다음 업데이트나 setup 때 지워집니다. 폴더에는 적어도 `nabiman-server`, `static/`, `VERSION`, `packaging/nabiman-update`가 있어야 하고, 스냅숏과 다음 업데이트의 서명 확인을 위해 `nabiman-recovery`와 `verify-release.py`도 있어야 합니다(패키지를 푼 폴더에는 모두 있습니다).
+`releases/dev-<커밋>/`이 생기고 `current`가 그쪽으로, `previous`가 직전 것으로 바뀝니다. 화면은 설치된 버전 목록에 `dev-<커밋>`을 보여 주고 "개발 빌드"로 표시합니다. 그 상태에서 더 새로운 릴리스가 나오면 단추로 설치할 수 있고(`previous`는 개발 빌드가 되어 "이전 버전으로 되돌리기"로 돌아올 수 있음), `nabiman-update`는 개발 빌드(`dev-*`)에서 릴리스로 갈 때 낮은 버전 검사(`--allow-downgrade`)를 하지 않습니다. 개발 빌드가 알리는 버전과 같은 번호의 릴리스로 바꾸려면(화면은 "최신"으로 보고 단추를 내지 않음) 명령으로 합니다: `PREFIX/nabiman-update --version v1.0.2`. 오래된 폴더는 `KEEP`개를 넘으면 다음 업데이트나 setup 때 지워집니다. 폴더에는 적어도 `nabiman-server`, `static/`, `VERSION`, `packaging/nabiman-update`가 있어야 하고, 스냅숏과 다음 업데이트의 서명 확인을 위해 `nabiman-recovery`와 `verify-release.py`도 있어야 합니다(패키지를 푼 폴더에는 모두 있습니다).
 
 ### 이 개발 서버(bebo)를 옮기는 순서
 

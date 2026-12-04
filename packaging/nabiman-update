@@ -80,7 +80,7 @@ RUN_ACTION=""; RUN_FROM=""; RUN_TO=""; RUN_STARTED=""; RUN_STAGES=""; RUN_SNAPSH
 
 say() { printf 'nabiman-update: %s\n' "$*"; }
 die() { printf 'nabiman-update: %s\n' "$*" >&2; finish failed "$*"; exit 1; }
-usage() { sed -n '2,59p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,60p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # A setting from /etc/nabiman/nabiman.env (the last line wins; quotes dropped),

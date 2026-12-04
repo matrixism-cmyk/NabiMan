@@ -16,6 +16,20 @@
 
 ## [Unreleased]
 
+### 추가
+- **systemd 없는 설치에서도 화면으로 업데이트**: 컨테이너나 supervisor 아래에서 도는 나비맨도 시스템 → 나비맨 업데이트의
+  "지금 업데이트"와 "이전 버전으로 되돌리기"를 쓸 수 있습니다. `install.sh --layout managed --prefix DIR --restart-cmd '…'`
+  (또는 패키지의 `packaging/nabiman-managed-setup`)이 폴더 하나 아래에 버전 폴더와 `update.conf`를 만들고, 서버는
+  `NABIMAN_UPDATE_CONF`(`update_conf`)로 그 배치를 읽습니다. `nabiman-update --conf`가 같은 파일의 재시작 명령으로 재시작하고,
+  정상 확인·자동 되돌리기·데이터 스냅숏은 그대로입니다. 방법: [docs/release/README.md](docs/release/README.md)의 「systemd 없이」.
+- 업데이트 화면이 **개발 빌드**(릴리스가 아닌 빌드)를 표시합니다. 더 새로운 릴리스가 있으면 설치할 수 있고, 확인 창이
+  개발 빌드가 릴리스로 바뀐다고 알려 줍니다.
+
+### 수정
+- `nabiman-update`: 재시작 명령이 실패해도(새 버전이 바로 종료해 프로세스 관리자가 오류를 낸 경우) 멈추지 않고 정상 확인으로
+  판단해, 이전 버전으로 스스로 되돌립니다. 개발 빌드(`dev-…`)나 이관된 설치(`legacy-…`)에서 릴리스로 올릴 때
+  `--allow-downgrade`를 요구하지 않습니다.
+
 ## [1.0.2] - 2026-12-04
 
 ### 수정
