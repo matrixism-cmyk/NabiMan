@@ -314,7 +314,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/no-docker/docker"
           echo "$RUNNER_TEMP/no-docker" >> "$GITHUB_PATH"
       - name: A slow host tool neither stalls nor breaks other requests
-        run: NABIMAN_SMOKE_BINARY=backend/target/debug/nabiman-server python3 scripts/smoke-worker-stall.py
+        run: for round in 1 2 3; do NABIMAN_SMOKE_BINARY=backend/target/debug/nabiman-server python3 scripts/smoke-worker-stall.py || exit 1; done
       - name: Verify non-root API and root service-control helper
         run: python3 scripts/smoke-privileged-helper.py
       - name: Verify OS accounts and crontab preservation in private chroot
