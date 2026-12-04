@@ -1,0 +1,108 @@
+# TEMPORARY (pipeline-20261204): proves the cause and the fix of the
+# "Unexpected end of JSON input" flake, and shows the strict advisory check
+# failing. Removed before this branch is handed over.
+name: tmp smoke loop
+on:
+  push:
+    branches: ['claude/pipeline-20261204']
+    paths: ['.github/workflows/tmp-smoke-loop.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          shared-key: terminal-access-smoke
+          save-if: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: backend
+        run: cargo build
+      - working-directory: frontend
+        run: |
+          npm ci --no-audit
+          npm run build
+      - run: tar -czf fixture.tar.gz backend/target/debug/nabiman-server backend/target/debug/nabiman-privileged-helper frontend/build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tmp-smoke-fixture
+          path: fixture.tar.gz
+          retention-days: 1
+  loop:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # pipe-cause: the smoke before the wire() fix (f35779e), with 0.2 s between
+        #   connecting to the helper and sending: the helper has then always hung up.
+        # fixed: the smoke of this branch on a host whose `docker info` takes 7 s;
+        #   on even shards with the same 0.2 s pause, so both races happen every time.
+        include:
+          - {arm: pipe-cause, shard: 1, iterations: 3, pause: true}
+          - {arm: fixed, shard: 1, iterations: 40, pause: false}
+          - {arm: fixed, shard: 2, iterations: 40, pause: true}
+          - {arm: fixed, shard: 3, iterations: 40, pause: false}
+          - {arm: fixed, shard: 4, iterations: 40, pause: true}
+          - {arm: fixed, shard: 5, iterations: 40, pause: false}
+          - {arm: fixed, shard: 6, iterations: 40, pause: true}
+          - {arm: fixed, shard: 7, iterations: 40, pause: false}
+          - {arm: fixed, shard: 8, iterations: 40, pause: true}
+          - {arm: fixed, shard: 9, iterations: 40, pause: false}
+          - {arm: fixed, shard: 10, iterations: 40, pause: true}
+          - {arm: fixed, shard: 11, iterations: 40, pause: false}
+          - {arm: fixed, shard: 12, iterations: 40, pause: true}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: tmp-smoke-fixture
+      - run: tar -xzf fixture.tar.gz
+      - working-directory: frontend
+        run: |
+          npm ci --no-audit
+          npx --no-install playwright install --with-deps chromium
+      - name: A host whose docker answers after 7 seconds
+        run: |
+          mkdir -p "$RUNNER_TEMP/slow-docker"
+          printf '#!/bin/sh\nsleep 7\nexit 1\n' > "$RUNNER_TEMP/slow-docker/docker"
+          chmod +x "$RUNNER_TEMP/slow-docker/docker"
+          echo "$RUNNER_TEMP/slow-docker" >> "$GITHUB_PATH"
+      - name: The smoke before the wire() fix
+        if: matrix.arm == 'pipe-cause'
+        run: git checkout f35779e -- scripts/smoke-privileged-helper.py
+      - name: Pause between connecting to the helper and sending
+        if: matrix.pause
+        run: |
+          sed -i 's/stream.connect(socket_path);/stream.connect(socket_path);time.sleep(.2);/' scripts/smoke-privileged-helper.py
+          sed -i 's|s.connect(sys.argv\[1\]+"/control.sock");|s.connect(sys.argv[1]+"/control.sock"); __import__("time").sleep(.2);|' scripts/smoke-privileged-helper.py
+          grep -c 'sleep(.2)' scripts/smoke-privileged-helper.py
+          python3 -c "import ast;ast.parse(open('scripts/smoke-privileged-helper.py').read())"
+      - name: Repeat the smoke
+        run: |
+          command -v docker
+          pass=0; fail=0
+          for i in $(seq 1 ${{ matrix.iterations }}); do
+            if python3 scripts/smoke-privileged-helper.py > "out.$i.log" 2>&1; then pass=$((pass+1)); else
+              fail=$((fail+1)); echo "::group::FAILED iteration $i"; cat "out.$i.log"; echo "::endgroup::"
+              echo "FAILURE-LINE $(grep -m1 -E '^(AssertionError|[A-Za-z]*Error)' "out.$i.log")"
+            fi
+          done
+          echo "RESULT ${{ matrix.arm }} ${{ matrix.shard }}: $pass passed, $fail failed of $((pass+fail))" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.arm }}" = fixed ]; then test "$fail" -eq 0; fi
