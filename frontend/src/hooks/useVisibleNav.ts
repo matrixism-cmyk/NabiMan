@@ -60,7 +60,8 @@ export function useVisibleNav({ ready, role, scoped, full, activeCat, activeTab,
     if (dbAvailable === false) hidden.add('database');
     if (mailAvailable === false) hidden.add('mail');
     if (dnsAvailable === false) hidden.add('dns');
-    if (!branding?.rack) hidden.add('mecRack');
+    // Whether the rack is set up is not known until the branding is read: until then the rack page stays if it is the one open (a reload).
+    if (branding ? !branding.rack : activeTab !== 'mecRack') hidden.add('mecRack');
     if (role !== 'admin') hidden.add('modules');
     if (role === 'viewer' || role === 'operator') {
       for (const tab of ['backup', 'systemUpdate', 'audit', 'files', 'config', 'vhost', 'remote', 'claudeChat', 'appSettings', 'claudeSettings'] as Tab[]) hidden.add(tab);
@@ -78,7 +79,7 @@ export function useVisibleNav({ ready, role, scoped, full, activeCat, activeTab,
       for (const tab of listed || MODULE_TABS[id]) hidden.add(tab as Tab);
     }
     return hidden;
-  }, [dockerAvailable, dbAvailable, mailAvailable, dnsAvailable, branding?.rack, role, scoped, modules, revealed]);
+  }, [dockerAvailable, dbAvailable, mailAvailable, dnsAvailable, branding, activeTab, role, scoped, modules, revealed]);
 
   const visibleCategories = useMemo<CatDef[]>(() => categories
     .map((cat) => ({ ...cat, tabs: cat.tabs.filter((tab) => !hiddenTabs.has(tab.key)) }))

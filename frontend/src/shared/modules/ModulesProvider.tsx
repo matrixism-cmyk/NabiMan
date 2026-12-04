@@ -25,7 +25,23 @@ const EVERYTHING: ModulesValue = {
   modules: [], ready: true, isVisible: () => true, isEnabled: () => true, hiddenByChoice: () => false, refresh: nothing, accept: () => {},
 };
 
-const ModulesContext = createContext<ModulesValue | null>(null);
+/** Exported for tests, which hand a list in without a server. */
+export const ModulesContext = createContext<ModulesValue | null>(null);
+
+/** What the page knows from a list of modules; `null`: the list could not be read, so nothing is hidden. */
+export function modulesValue(rows: ModuleRow[] | null, rest: Partial<Pick<ModulesValue, 'ready' | 'refresh' | 'accept'>> = {}): ModulesValue {
+  if (!rows) return { ...EVERYTHING, ...rest };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return {
+    ...EVERYTHING,
+    ...rest,
+    modules: rows,
+    // A module the list leaves out is off: only super administrators are told of those.
+    isVisible: (id) => byId.get(id)?.visible ?? false,
+    isEnabled: (id) => (byId.get(id)?.state ?? 'off') !== 'off',
+    hiddenByChoice: (id) => { const row = byId.get(id); return Boolean(row && row.state === 'optional' && !row.visible); },
+  };
+}
 
 /** How often an open page looks again; coming back to the tab looks at once. */
 const EVERY_MS = 5 * 60 * 1000;
@@ -76,20 +92,7 @@ export function ModulesProvider({ children }: { children: React.ReactNode }) {
     return () => { window.clearTimeout(timer); window.removeEventListener(MODULE_DISABLED_EVENT, disabled); stop(); };
   }, [signedIn, login, load]);
 
-  const value = useMemo<ModulesValue>(() => {
-    if (!rows) return { ...EVERYTHING, ready, refresh: load, accept: setRows };
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    return {
-      modules: rows,
-      ready,
-      // A module the list leaves out is off: only super administrators are told of those.
-      isVisible: (id) => byId.get(id)?.visible ?? false,
-      isEnabled: (id) => (byId.get(id)?.state ?? 'off') !== 'off',
-      hiddenByChoice: (id) => { const row = byId.get(id); return Boolean(row && row.state === 'optional' && !row.visible); },
-      refresh: load,
-      accept: setRows,
-    };
-  }, [rows, ready, load]);
+  const value = useMemo(() => modulesValue(rows, { ready, refresh: load, accept: setRows }), [rows, ready, load]);
 
   return <ModulesContext.Provider value={value}>{children}</ModulesContext.Provider>;
 }
