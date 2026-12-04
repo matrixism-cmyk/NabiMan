@@ -2,7 +2,7 @@ import React from 'react';
 import { useT } from '../../i18n';
 import type { ModuleNotice } from '../../hooks/useVisibleNav';
 import { MY_VIEW_EVENT, moduleNameKey, useModules } from '../../shared/modules';
-import './modules.css';
+import './module-notice.css';
 
 /**
  * One slim line over the page about the module of the view that was asked

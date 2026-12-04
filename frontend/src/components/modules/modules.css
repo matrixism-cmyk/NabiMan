@@ -48,14 +48,6 @@
 .mod-default em { font-style: normal; font-size: 11.5px; color: var(--text-muted); }
 .mod-error { margin: 0; padding: 6px 10px; border-left: 3px solid var(--danger); background: var(--danger-soft); font-size: 12.5px; line-height: 1.5; }
 
-/* The slim line over a page (ModuleNoticeBar). */
-.module-notice { display: flex; align-items: center; gap: 12px; padding: 7px 16px; border-bottom: 1px solid var(--border); background: var(--info-soft); font-size: 13px; line-height: 1.45; }
-.module-notice.is-off { background: var(--warning-soft); }
-.module-notice span { flex: 1; min-width: 0; }
-.module-notice-link { flex: none; padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.module-notice-close { flex: none; border: 0; background: none; color: inherit; opacity: .7; font-size: 16px; line-height: 1; cursor: pointer; }
-.module-notice-close:hover, .module-notice-close:focus-visible { opacity: 1; }
-
 @media (max-width: 860px) {
   .mod-row { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
   .mod-seg button { min-height: 38px; font-size: 13px; }

@@ -64,7 +64,11 @@ export function ModulesProvider({ children }: { children: React.ReactNode }) {
     if (!hasSession()) return;
     try {
       const res = await apiRequest<{ modules: ModuleRow[] }>('/api/modules');
-      if (res.success && Array.isArray(res.data?.modules)) setRows(res.data!.modules);
+      // The same list again (most looks find nothing new) is not a change: nothing that reads it draws again.
+      if (res.success && Array.isArray(res.data?.modules)) {
+        const next = res.data!.modules;
+        setRows((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      }
     } catch { /* what was known stays; a login that changed asks again itself */ }
     setReady(true);
   }, []);
