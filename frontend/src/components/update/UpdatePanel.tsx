@@ -9,7 +9,7 @@ import UpdateProgressView from './UpdateProgressView';
 import UpdateShow from './UpdateShow';
 import { useUpdateShow } from './useUpdateShow';
 import { useUpdateStatus } from './useUpdateStatus';
-import { UpdateBlocker, UpdateComponent, UpdateStatus, shownTime } from './updateTypes';
+import { UpdateBlocker, UpdateComponent, UpdateStatus, shownTime, updatable } from './updateTypes';
 import './update.css';
 
 /** 시스템 → 나비맨 업데이트: NabiMan's own version, the latest verified release, and installing it. */
@@ -29,7 +29,10 @@ export default function UpdatePanel() {
   const latest = data.latest;
   const core = data.components.find((c) => c.id === 'core');
   const text = (blocker: UpdateBlocker) => {
-    const own = t(`update.blocker.${blocker.code}`);
+    // The same reason reads differently where there is no systemd.
+    const key = data.install.mode === 'managed' && blocker.code === 'no_updater' ? 'update.blocker.no_updater.managed' : `update.blocker.${blocker.code}`;
+    const own = t(key);
+    if (key !== `update.blocker.${blocker.code}`) return own;
     // A reason this page has no words for: the server's own.
     return own === `update.blocker.${blocker.code}` ? blocker.detail : own;
   };
@@ -62,13 +65,15 @@ export default function UpdatePanel() {
     } finally { setAsking(false); }
   };
   const applyUpdate = (component: UpdateComponent) => start('/api/system/update/apply', { component: component.id, version: component.latest },
-    [t('update.confirmApply', { version: component.latest ?? '' }), component.data_format.changes ? t('update.dataFormatNote') : ''].filter(Boolean).join('\n\n'), false);
+    [t('update.confirmApply', { version: component.latest ?? '' }), data.current.dev_build ? t('update.devBuild.confirm', { version: component.latest ?? '' }) : '',
+      component.data_format.changes ? t('update.dataFormatNote') : ''].filter(Boolean).join('\n\n'), false);
   const rollback = () => start('/api/system/update/rollback', {}, t('update.confirmRollback', { version: data.rollback.to ?? '' }), true);
 
   const last = data.check.last;
   const notes = core ? (lang === 'ko' ? core.notes_ko : core.notes_en || core.notes_ko) : '';
   const notesInKorean = Boolean(core && lang !== 'ko' && !core.notes_en && core.notes_ko);
-  const packaged = data.install.mode === 'packaged';
+  const packaged = updatable(data);
+  const layout = data.install.layout;
   // Why there is no button here, most telling reason first; a run in progress and "up to date" speak for themselves.
   const reason = data.apply.blockers.find((b) => !['in_progress', 'up_to_date', 'no_release'].includes(b.code));
 
@@ -90,6 +95,17 @@ export default function UpdatePanel() {
         <div className="info-item"><span className="info-label">{t('update.lastCheck')}</span>
           <span className="info-value">{last ? shownTime(last.checked_at) : t('update.neverChecked')}</span></div>
       </div>
+      {data.install.mode === 'managed' && layout && (
+        <p className="text-secondary update-hint update-layout">{t('update.layout')}: <code>{layout.lib_dir}</code>
+          {data.current.directory ? <> · {t('update.layout.running')} <code>{data.current.directory}</code></> : null}
+          {layout.conf ? <> · <code>{layout.conf}</code></> : null}</p>
+      )}
+      {data.current.dev_build && (
+        <p className="update-hint update-dev-build" role="note">
+          <strong>{t('update.devBuild')}</strong>
+          {' '}{t(latest?.newer ? 'update.devBuild.newer' : 'update.devBuild.same', { version: latest?.version ?? data.current.version })}
+        </p>
+      )}
       {!data.check.enabled && <p className="text-secondary">{t('update.checkOff')}</p>}
       {last && (
         <div className={`update-check ${last.ok ? '' : 'bad'}`} role={last.ok ? 'status' : 'alert'}>

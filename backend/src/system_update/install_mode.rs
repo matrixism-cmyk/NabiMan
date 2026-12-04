@@ -3,12 +3,18 @@
 //!
 //! - `packaged`: the server runs from `/usr/local/lib/nabiman/<version>/`,
 //!   there is a `current` link beside it and `nabiman-update` is installed
-//!   (what `install.sh` sets up). Only this kind can be updated from the page.
+//!   (what `install.sh` sets up), under systemd.
+//! - `managed`: the same layout in directories of the operator's choosing,
+//!   without systemd (a container, supervisor): `update_conf` names them
+//!   (`layout`), the server runs from `LIB_DIR/<version>/`, `current` points
+//!   at that directory and it holds the updater. These two kinds can be
+//!   updated from the page.
 //! - `source`: anything else on a machine that runs systemd (a source build
 //!   started by a unit, a binary copied into place).
-//! - `dev`: no systemd (this development box under supervisor, a container).
+//! - `dev`: anything else without systemd.
 //!
-//! `update_install_mode` overrides the detection (tests).
+//! `update_install_mode` overrides the detection (tests). Whether what runs
+//! is a release at all is a separate question: `dev_build`.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +24,7 @@ use serde::Serialize;
 #[serde(rename_all = "snake_case")]
 pub(crate) enum InstallMode {
     Packaged,
+    Managed,
     Source,
     Dev,
 }
@@ -26,20 +33,23 @@ pub(crate) enum InstallMode {
 pub(crate) struct Probe {
     /// The running executable (`/proc/self/exe`, resolved).
     pub exe: Option<PathBuf>,
-    /// `/usr/local/lib/nabiman`.
+    /// `/usr/local/lib/nabiman`, or the layout's `LIB_DIR`.
     pub lib: PathBuf,
-    /// `/usr/local/bin/nabiman-update`.
+    /// `/usr/local/bin/nabiman-update`, or the layout's `current/packaging/nabiman-update`.
     pub updater: PathBuf,
+    /// The directories come from `update_conf`: systemd is not needed.
+    pub managed: bool,
     /// systemd is this machine's init (`/run/systemd/system` exists).
     pub systemd: bool,
 }
 
 impl Probe {
-    pub(crate) fn of_this_process() -> Self {
+    pub(crate) fn of_this_process(layout: Option<&super::layout::Layout>) -> Self {
         Self {
             exe: std::fs::read_link("/proc/self/exe").ok(),
-            lib: PathBuf::from("/usr/local/lib/nabiman"),
-            updater: PathBuf::from("/usr/local/bin/nabiman-update"),
+            lib: layout.map_or_else(|| PathBuf::from("/usr/local/lib/nabiman"), |l| l.lib.clone()),
+            updater: layout.map_or_else(|| PathBuf::from("/usr/local/bin/nabiman-update"), |l| l.updater()),
+            managed: layout.is_some(),
             systemd: Path::new("/run/systemd/system").is_dir(),
         }
     }
@@ -48,7 +58,8 @@ impl Probe {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct Detected {
     pub mode: InstallMode,
-    /// `forced`, `packaged`, `not_versioned`, `no_current_link`, `no_updater`, `no_systemd`.
+    /// `forced`, `packaged`, `managed`, `not_versioned`, `no_current_link`,
+    /// `current_elsewhere`, `no_updater`, `no_systemd`.
     pub reason: &'static str,
     /// The version directory the server runs from (packaged installs).
     #[serde(skip)]
@@ -66,6 +77,22 @@ pub(crate) fn detect(probe: &Probe, forced: Option<InstallMode>) -> Detected {
     if let Some(mode) = forced {
         return Detected { mode, reason: "forced", version_dir };
     }
+    if probe.managed {
+        // systemd plays no part here, so the reason is always the layout's own.
+        let other = |reason| Detected { mode: if probe.systemd { InstallMode::Source } else { InstallMode::Dev }, reason, version_dir: None };
+        if version_dir.is_none() {
+            return other("not_versioned");
+        }
+        // What is running must be what `current` names: a server started from
+        // another directory would be "updated" without ever being replaced.
+        if link_name(&probe.lib.join("current")) != version_dir {
+            return other("current_elsewhere");
+        }
+        if !probe.updater.exists() {
+            return other("no_updater");
+        }
+        return Detected { mode: InstallMode::Managed, reason: "managed", version_dir };
+    }
     let other = |reason| Detected { mode: if probe.systemd { InstallMode::Source } else { InstallMode::Dev }, reason: if probe.systemd { reason } else { "no_systemd" }, version_dir: None };
     if version_dir.is_none() {
         return other("not_versioned");
@@ -80,6 +107,32 @@ pub(crate) fn detect(probe: &Probe, forced: Option<InstallMode>) -> Detected {
         return other("no_systemd");
     }
     Detected { mode: InstallMode::Packaged, reason: "packaged", version_dir }
+}
+
+/// Whether what runs is a build that is not the release of its version (a
+/// build deployed by hand, a CI package of an unreleased commit), and how
+/// that shows. A release is installed as `<lib>/<tag>/` with `VERSION` =
+/// the tag and the server the package's manifest lists; anything else in a
+/// versioned layout is a development build:
+/// - `directory`: the directory is not named after the version the server reports (`dev-<commit>`);
+/// - `version_file`: its `VERSION` says something else (`v1.0.2-15-g230dc32`);
+/// - `manifest`: the running file is not the one in `release-manifest.json`.
+/// Outside a versioned layout nothing can be said: `None`.
+pub(crate) fn dev_build(exe: &Path, version_dir: Option<&str>, tag: &str) -> Option<&'static str> {
+    let name = version_dir?;
+    if name != tag {
+        return Some("directory");
+    }
+    let dir = exe.parent()?;
+    if std::fs::read_to_string(dir.join("VERSION")).is_ok_and(|v| v.trim() != tag) {
+        return Some("version_file");
+    }
+    let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("release-manifest.json")).ok()?).ok()?;
+    let listed = manifest["files"]["nabiman/nabiman-server"]["sha256"].as_str()?;
+    let mut hash = <sha2::Sha256 as sha2::Digest>::new();
+    std::io::copy(&mut std::fs::File::open(exe).ok()?, &mut hash).ok()?;
+    let actual: String = sha2::Digest::finalize(hash).iter().map(|b| format!("{b:02x}")).collect();
+    (actual != listed).then_some("manifest")
 }
 
 /// One installed version, as `nabiman-update --list` shows it.
@@ -120,7 +173,11 @@ mod tests {
             Self(root)
         }
         fn probe(&self, exe: &str, systemd: bool) -> Probe {
-            Probe { exe: Some(self.0.join(exe)), lib: self.0.join("lib"), updater: self.0.join("bin/nabiman-update"), systemd }
+            Probe { exe: Some(self.0.join(exe)), lib: self.0.join("lib"), updater: self.0.join("bin/nabiman-update"), systemd, managed: false }
+        }
+        /// As `update_conf` gives it: the updater is the current version's own.
+        fn managed(&self, exe: &str, systemd: bool) -> Probe {
+            Probe { updater: self.0.join("lib/current/packaging/nabiman-update"), managed: true, ..self.probe(exe, systemd) }
         }
         fn link_and_updater(&self) {
             std::os::unix::fs::symlink("v1.0.0", self.0.join("lib/current")).unwrap();
@@ -159,6 +216,57 @@ mod tests {
         assert_eq!((found.mode, found.reason), (InstallMode::Dev, "no_systemd"));
         let unknown = Probe { exe: None, ..tree.probe("x", true) };
         assert_eq!(detect(&unknown, None).mode, InstallMode::Source);
+    }
+
+    #[test]
+    fn a_configured_layout_is_managed_without_systemd() {
+        let tree = Tree::new();
+        let exe = "lib/v1.0.0/nabiman-server";
+        assert_eq!(detect(&tree.managed(exe, false), None).reason, "current_elsewhere", "no current link at all");
+        std::fs::create_dir_all(tree.0.join("lib/dev-230dc32")).unwrap();
+        std::os::unix::fs::symlink("dev-230dc32", tree.0.join("lib/current")).unwrap();
+        let found = detect(&tree.managed(exe, false), None);
+        assert_eq!((found.mode, found.reason, found.version_dir), (InstallMode::Dev, "current_elsewhere", None), "current is another version");
+        std::fs::remove_file(tree.0.join("lib/current")).unwrap();
+        std::os::unix::fs::symlink("v1.0.0", tree.0.join("lib/current")).unwrap();
+        assert_eq!(detect(&tree.managed(exe, false), None).reason, "no_updater");
+        std::fs::create_dir_all(tree.0.join("lib/v1.0.0/packaging")).unwrap();
+        std::fs::write(tree.0.join("lib/v1.0.0/packaging/nabiman-update"), "").unwrap();
+        for systemd in [false, true] {
+            let found = detect(&tree.managed(exe, systemd), None);
+            assert_eq!((found.mode, found.reason, found.version_dir.as_deref()), (InstallMode::Managed, "managed", Some("v1.0.0")), "systemd: {systemd}");
+        }
+        // Started from somewhere else, the layout beside it changes nothing.
+        let found = detect(&tree.managed("bin/nabiman-server", false), None);
+        assert_eq!((found.mode, found.reason), (InstallMode::Dev, "not_versioned"));
+        assert_eq!(detect(&tree.managed("bin/nabiman-server", true), None).mode, InstallMode::Source);
+        // The same tree without update_conf is not a packaged install: there is no systemd to restart it.
+        assert_eq!(detect(&tree.probe(exe, false), None).mode, InstallMode::Dev);
+    }
+
+    #[test]
+    fn a_build_that_is_not_the_release_of_its_version_is_a_development_build() {
+        let tree = Tree::new();
+        let exe = tree.0.join("lib/v1.0.0/nabiman-server");
+        std::fs::write(&exe, "the server").unwrap();
+        // Outside a versioned layout nothing is claimed.
+        assert_eq!(dev_build(&exe, None, "v1.0.0"), None);
+        // A release directory with nothing that says otherwise.
+        assert_eq!(dev_build(&exe, Some("v1.0.0"), "v1.0.0"), None);
+        // Deployed by hand under its own name.
+        assert_eq!(dev_build(&tree.0.join("lib/dev-230dc32/nabiman-server"), Some("dev-230dc32"), "v1.0.0"), Some("directory"));
+        // A CI package of an unreleased commit says so in VERSION.
+        std::fs::write(tree.0.join("lib/v1.0.0/VERSION"), "v1.0.0-15-g230dc32\n").unwrap();
+        assert_eq!(dev_build(&exe, Some("v1.0.0"), "v1.0.0"), Some("version_file"));
+        std::fs::write(tree.0.join("lib/v1.0.0/VERSION"), "v1.0.0\n").unwrap();
+        assert_eq!(dev_build(&exe, Some("v1.0.0"), "v1.0.0"), None);
+        // The manifest lists the release's server: the same file is a release, another one copied over it is not.
+        let sha = |text: &str| <sha2::Sha256 as sha2::Digest>::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let manifest = |hash: String| std::fs::write(tree.0.join("lib/v1.0.0/release-manifest.json"), serde_json::json!({ "files": { "nabiman/nabiman-server": { "sha256": hash } } }).to_string()).unwrap();
+        manifest(sha("the server"));
+        assert_eq!(dev_build(&exe, Some("v1.0.0"), "v1.0.0"), None);
+        manifest(sha("the release's server"));
+        assert_eq!(dev_build(&exe, Some("v1.0.0"), "v1.0.0"), Some("manifest"));
     }
 
     #[test]

@@ -3,6 +3,8 @@
 //! fixed absolute program path, a fixed argv and a deadline. Nothing here takes a path, an option,
 //! a shell string, an environment variable or a program name from the API.
 use super::policy::validate_parent;
+use super::self_update;
+pub use super::self_update::{trusted_file, UpdaterStart};
 use super::protocol::{Operation, State, Status};
 use crate::bounded_command::{self, deadline, RunError};
 use serde::{Deserialize, Serialize};
@@ -163,14 +165,17 @@ pub struct Plan {
     pub deadline: Duration,
     /// Keep the end of the output (an upgrade log) rather than its start (a listing).
     pub tail: bool,
+    /// Not waited for: started in a session of its own, output to this file
+    /// (NabiMan's own update where there is no systemd).
+    pub detach: Option<PathBuf>,
 }
 
 /// Where the tools are: fixed absolute paths only, never `PATH`.
 pub struct Tools {
     pub firewall: Option<(&'static str, PathBuf)>,
     pub packages: Option<(&'static str, PathBuf)>,
-    /// `systemd-run` and the installed `nabiman-update` (packaged installs).
-    pub updater: Option<(PathBuf, PathBuf)>,
+    /// How the installed `nabiman-update` is started (packaged installs: `systemd-run`).
+    pub updater: Option<UpdaterStart>,
 }
 /// The transient unit a self-update runs in. One name: systemd refuses a
 /// second start while the first is running.
@@ -190,7 +195,8 @@ impl Tools {
         let packages = first(&["/usr/bin/apt-get"]).map(|p| ("apt", p))
             .or_else(|| first(&["/usr/bin/dnf"]).map(|p| ("dnf", p)))
             .or_else(|| first(&["/usr/bin/yum"]).map(|p| ("yum", p)));
-        let updater = first(&["/usr/bin/systemd-run", "/bin/systemd-run"]).zip(first(&["/usr/local/bin/nabiman-update"]));
+        let updater = first(&["/usr/bin/systemd-run", "/bin/systemd-run"]).zip(first(&["/usr/local/bin/nabiman-update"]))
+            .map(|(run, updater)| UpdaterStart::Systemd { run, updater });
         Self { firewall, packages, updater }
     }
 }
@@ -219,7 +225,7 @@ pub fn plan(operation: &Operation, tools: &Tools) -> Result<Plan, String> {
     if !validate(operation) {
         return Err("Invalid arguments".into());
     }
-    let quick = |backend, steps| Ok(Plan { backend, steps, deadline: Duration::from_secs(30), tail: false });
+    let quick = |backend, steps| Ok(Plan { backend, steps, deadline: Duration::from_secs(30), tail: false, detach: None });
     match operation {
         Operation::FirewallStatus {} | Operation::FirewallAdd { .. } | Operation::FirewallDelete { .. } => {
             let (backend, fw) = tools.firewall.as_ref().ok_or("No firewall backend found")?;
@@ -267,21 +273,9 @@ pub fn plan(operation: &Operation, tools: &Tools) -> Result<Plan, String> {
                 (Operation::PackageUpgrade { package: Some(name) }, _) => (vec![step(pm, &["update", "-y", "--", name])], deadline::PACKAGE),
                 _ => unreachable!("package operations only"),
             };
-            Ok(Plan { backend, steps, deadline, tail: true })
+            Ok(Plan { backend, steps, deadline, tail: true, detach: None })
         }
-        Operation::SelfUpdate { .. } | Operation::SelfRollback {} => {
-            // Its own unit, not a child: the update restarts this helper and the
-            // API, and must outlive both. systemd-run returns once it has started.
-            let (run, updater) = tools.updater.as_ref().ok_or("systemd-run or /usr/local/bin/nabiman-update not found (packaged installs under systemd only)")?;
-            let unit = format!("--unit={UPDATE_UNIT}");
-            let updater = updater.to_string_lossy();
-            let mut args = vec![unit.as_str(), "--collect", "--quiet", "--no-ask-password", "--description=NabiMan update", "--", &updater];
-            match operation {
-                Operation::SelfUpdate { version } => args.extend(["--version", version.as_str()]),
-                _ => args.push("--rollback"),
-            }
-            quick("nabiman-update", vec![step(run, &args)])
-        }
+        Operation::SelfUpdate { .. } | Operation::SelfRollback {} => self_update::plan(operation, tools.updater.as_ref()),
         _ => Err("Not a system operation".into()),
     }
 }
@@ -327,6 +321,14 @@ pub fn bounded_text(bytes: &[u8], tail: bool) -> (String, bool) {
 /// Runs the plan's steps in order with the bounded runner (fixed environment,
 /// the whole process group stopped at the deadline); stops at the first failure.
 pub fn execute(plan: &Plan) -> Outcome {
+    if let (Some(log), Some(step)) = (&plan.detach, plan.steps.first()) {
+        let started = self_update::spawn_detached(step, log);
+        let (state, output) = match &started {
+            Ok(pid) => (State::CommandSucceeded, format!("started (pid {pid}); its output: {}", log.display())),
+            Err(error) => (State::NotDispatched, format!("{}: {error}", step.program.display())),
+        };
+        return Outcome { state, exit_code: started.is_ok().then_some(0), backend: Some(plan.backend.to_string()), output, truncated: false };
+    }
     let started = std::time::Instant::now();
     let mut all = Vec::new();
     let mut last = (State::CommandSucceeded, Some(0));

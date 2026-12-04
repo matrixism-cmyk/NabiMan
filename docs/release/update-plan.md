@@ -20,10 +20,10 @@
 | 서명 | 절차만 있음. minisign 키 미생성, `release` environment 미설정 |
 | 발행된 릴리스·태그 | 없음 |
 | 판 번호 | `backend/Cargo.toml`·`frontend/package.json` `1.0.0`(릴리스 태그 `v1.0.0`과 같아야 하고 CI가 확인). 패키지의 `VERSION`은 태그(로컬 패키징은 `git describe`) |
-| `nabiman-update` | 있음(`packaging/nabiman-update`, 시험 `scripts/test-nabiman-update.py`). systemd 전제, `/usr/local/lib/nabiman/<판>/` + `current`/`previous` |
+| `nabiman-update` | 있음(`packaging/nabiman-update`, 시험 `scripts/test-nabiman-update.py`). systemd 전제, `/usr/local/lib/nabiman/<판>/` + `current`/`previous` (2026-12-04: `--conf`로 systemd 없는 배치도 지원) |
 | 화면의 업데이트 | 없음. `/api/updates/*`는 OS 패키지(apt/dnf) 업데이트용이라 다른 것 |
 | 구조 | 서버 프로그램 1개(Rust), 화면 묶음 1개(69 bundle, 지연 로딩 57곳). 모듈 경계는 코드 폴더로만 있음 |
-| 설치 형태 | bebo: 컨테이너·supervisor·`/workspace`(개발 겸용, 직접 배포) / 49.247.14.67: 소스 빌드 + systemd / 68: 미설치(확인 필요) |
+| 설치 형태 | bebo: 컨테이너·supervisor·`/workspace`(개발 겸용, 직접 배포 → 2026-12-04부터 `managed` 배치로 이관 예정) / 49.247.14.67: 소스 빌드 + systemd / 68: 미설치(확인 필요) |
 
 ## 3. 용어 (Synology에 빗대어)
 
@@ -122,6 +122,12 @@
 - 실행 경로: 서비스 모드는 도우미를 통해서만, root 모드(기본 설치)는 API가 직접. 두 경로 모두 `systemd-run --unit=nabiman-self-update … nabiman-update --version <버전>` 한 가지 명령이고, 한 함수에서 만듭니다(1-3의 "웹 프로세스가 직접 root 작업을 하지 않음"은 서비스 모드에 해당).
 - 아직 없는 것: 자동 업데이트(`update_auto`), 채널(`update_channel`). 1-5의 실제 서버 시험(systemd에서 단추 업데이트·자동 되돌리기)은 남아 있습니다.
 
+### systemd 없는 설치 (2026-12-04)
+- 사용자 요청으로 추가: 컨테이너·supervisor에서도 화면 단추로 업데이트·되돌리기. 설치 형태 `managed`(`update_conf`가 가리키는 배치), `nabiman-update --conf`, `packaging/nabiman-managed-setup`(+ `install.sh --layout managed`), systemd unit 대신 분리된 프로세스로 실행(`privileged::self_update`), 개발 빌드 표시(`current.dev_build`). 사용법과 이 개발 서버를 옮기는 순서는 [README](README.md#systemd-없이컨테이너supervisor).
+- 7장의 결정 "bebo는 지금처럼 직접 배포(알림·목록만 표시)"는 이 날짜로 **대체**되었습니다. bebo도 이 배치로 옮겨 단추를 쓰고, 손으로 넣는 개발 빌드는 `releases/dev-<커밋>/`으로 함께 둡니다. 옮기는 작업 자체는 총괄(nabiman)이 README의 순서대로 합니다.
+- 실제 시험(2026-12-04, systemd 없이): 이 서버의 임시 폴더에 CI 패키지로 배치를 만들고 별도 supervisord(`stopasgroup`·`killasgroup` 켬) 아래에서 화면 단추로 `v1.0.2 → v1.0.3`(7초), "이전 버전으로 되돌리기"(4초), 일부러 고장 낸 `v1.0.4`의 자동 되돌리기, 개발 빌드 표시를 확인했습니다. 업데이트 프로그램은 자기 세션에서 돌아 서버가 멈춘 뒤에도 끝까지 돌았고, 미리 열어 둔 터미널 세션(tmux 서버·셸의 PID)은 재시작 다섯 번 뒤에도 그대로였습니다.
+- 이 형태에 없는 것: 서비스 모드(권한 도우미). 정상 확인은 주소만 봅니다(프로세스가 새 실행 파일인지는 systemd에서만 확인).
+
 ### 발행 기록
 - `v1.0.0` 2026-12-01 발행(x86_64·aarch64, 서명 검증 완료). 알려진 문제: 실행 파일이 glibc 2.38 이상을 요구해 Ubuntu 22.04·RHEL/Rocky 8~9에서 실행되지 않음 → `v1.0.1`에서 빌드 방식을 바꿔 해결.
 
@@ -150,7 +156,7 @@
 **정해진 것 (2026-12-01, 사용자)**
 - 서명 키는 나비맨 세션이 만들어 GitHub에 등록, 사본은 `/workspace`에 보관.
 - 자동 업데이트 기본값 꺼짐.
-- bebo는 지금처럼 직접 배포(알림·목록만 표시).
+- ~~bebo는 지금처럼 직접 배포(알림·목록만 표시).~~ → 2026-12-04 사용자 요청으로 대체: bebo도 systemd 없는 배치(`managed`)로 옮겨 화면 단추를 씁니다(위 "systemd 없는 설치").
 - 67번은 원클릭 완성 뒤 패키지 설치로 이관.
 - 첫 판 `v1.0.0`.
 - 모듈별 업데이트를 Synology 방식으로 도입(이 문서의 2~4차).

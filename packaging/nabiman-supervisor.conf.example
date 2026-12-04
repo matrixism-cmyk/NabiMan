@@ -1,0 +1,21 @@
+; NabiMan under supervisor, updating itself from the screen (no systemd):
+; docs/release/README.md, "systemd 없이". Put this in supervisord's include
+; directory, and the restart command in PREFIX/update.conf:
+;   RESTART_CMD=supervisorctl -c /etc/supervisor/supervisord.conf restart nabiman
+[program:nabiman]
+command=/opt/nabiman/nabiman-start.sh
+autostart=true
+autorestart=true
+; A version that exits at once must count as "did not start", so the update
+; sees the failure and returns to the previous version.
+startsecs=3
+startretries=2
+stopwaitsecs=20
+stdout_logfile=/var/log/nabiman.log
+redirect_stderr=true
+; stopasgroup/killasgroup may be on or off: the updater the server starts and
+; the tmux server that holds the terminal sessions each run in a session of
+; their own, outside the server's process group, so neither is stopped with it.
+; user= is not needed when supervisord already runs as the account that owns
+; PREFIX. As root the server is root (root mode); the service mode with the
+; privileged helper needs systemd.

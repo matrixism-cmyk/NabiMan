@@ -78,7 +78,7 @@ impl Updates {
     fn common_blockers(&self, running: bool) -> Vec<Blocker> {
         let mut blockers = Vec::new();
         match self.mode() {
-            InstallMode::Packaged => {}
+            InstallMode::Packaged | InstallMode::Managed => {}
             InstallMode::Source => blockers.push(blocker("source_install", "this server was not installed from a release package; updates are applied where it was built")),
             InstallMode::Dev => blockers.push(blocker("dev_install", "development server: deployed directly, not updated from here")),
         }
@@ -92,6 +92,15 @@ impl Updates {
                 blockers.push(blocker("no_helper", "the API is not root and has no privileged helper (run_mode = root as an unprivileged user); run `sudo nabiman-update` on the server, or use service mode"));
             } else if !self.updater_present {
                 blockers.push(blocker("no_updater", "/usr/bin/systemd-run or /usr/local/bin/nabiman-update was not found (root-owned, not writable by others); run `sudo nabiman-update` on the server"));
+            }
+        }
+        if self.mode() == InstallMode::Managed {
+            // The server's own account runs the updater here; there is no helper for it.
+            if self.service_mode {
+                blockers.push(blocker("managed_service_mode", "a layout without systemd (update_conf) has no privileged helper: run NabiMan in root mode there, as the account that owns the layout"));
+            } else if !self.updater_present {
+                let updater = self.lib.join("current/packaging/nabiman-update");
+                blockers.push(blocker("no_updater", format!("{} was not found, is not executable, or can be changed by an account other than root and the one NabiMan runs as", updater.display())));
             }
         }
         if running {
@@ -119,7 +128,7 @@ impl Updates {
         }
         match latest.core().artifacts.get(std::env::consts::ARCH) {
             None => blockers.push(blocker("no_package", format!("the release has no package for {}", std::env::consts::ARCH))),
-            Some(artifact) if self.mode() == InstallMode::Packaged => {
+            Some(artifact) if self.versioned() => {
                 // The download, its extracted copy and the new version directory.
                 let needed = artifact.size.saturating_mul(4).saturating_add(64 << 20);
                 if free_space(&self.lib).is_some_and(|free| free < needed) {
@@ -134,7 +143,7 @@ impl Updates {
     fn rollback_action(&self, running: bool, versions: &[install_mode::Installed]) -> Action {
         let mut blockers = self.common_blockers(running);
         let to = versions.iter().find(|v| v.previous).map(|v| v.version.clone());
-        if to.is_none() && self.mode() == InstallMode::Packaged {
+        if to.is_none() && self.versioned() {
             blockers.push(blocker("no_previous", "no previous version is installed"));
         }
         Action { available: blockers.is_empty(), blockers, to }
@@ -146,7 +155,7 @@ impl Updates {
         let (in_progress, last_run) = progress::view(&requests, state.as_ref());
         let running = in_progress.is_some();
         let latest = self.latest.lock_safe().clone();
-        let versions = if self.mode() == InstallMode::Packaged { install_mode::installed_versions(&self.lib) } else { vec![] };
+        let versions = if self.versioned() { install_mode::installed_versions(&self.lib) } else { vec![] };
         let core = latest.as_ref().map(|l| l.core().clone());
         let newer = latest.as_ref().is_some_and(|l| l.version() > self.installed);
         let installed_format = super::data_format();
@@ -154,12 +163,21 @@ impl Updates {
         let key = self.key();
         let apply = self.apply_blockers(running);
         Status {
-            current: serde_json::json!({ "version": self.installed.tag(), "commit": crate::runtime_identity::GIT_COMMIT, "data_format": installed_format, "arch": std::env::consts::ARCH }),
+            current: serde_json::json!({
+                "version": self.installed.tag(), "commit": crate::runtime_identity::GIT_COMMIT, "data_format": installed_format, "arch": std::env::consts::ARCH,
+                // Not the release of its version: a build deployed by hand, possibly ahead of that release.
+                "dev_build": self.dev_build.is_some(), "dev_build_reason": self.dev_build, "directory": self.detected.version_dir,
+            }),
             install: serde_json::json!({
                 "mode": self.mode(), "reason": self.detected.reason, "run_mode": if self.service_mode { "service" } else { "root" },
                 "key": key.as_ref().ok().map(|(key, source)| serde_json::json!({ "source": source, "id": key.id_hex() })),
                 "key_error": key.as_ref().err(),
                 "docs": "docs/release/README.md",
+                // Where the versions are (packaged and managed installs), and the file that says so.
+                "layout": self.versioned().then(|| serde_json::json!({
+                    "lib_dir": self.lib, "state_dir": self.state_dir(),
+                    "conf": self.settings.as_ref().ok().and_then(|s| s.layout.as_ref()).map(|l| l.conf.clone()),
+                })),
             }),
             check: serde_json::json!({
                 "enabled": self.settings.as_ref().is_ok_and(|s| s.check),
@@ -187,6 +205,11 @@ impl Updates {
             progress: in_progress,
             last_run,
         }
+    }
+
+    /// A versioned layout the updater can change: under systemd, or named by `update_conf`.
+    pub(crate) fn versioned(&self) -> bool {
+        matches!(self.mode(), InstallMode::Packaged | InstallMode::Managed)
     }
 
     /// The verified latest version, when it is newer than what runs.

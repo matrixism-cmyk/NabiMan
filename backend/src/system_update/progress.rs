@@ -136,7 +136,7 @@ pub(crate) fn settle(requests: &mut [Request], state: Option<&RunState>, history
             Some(run) if !run.running() => Some(("failed".into(), Some(format!("the updater stopped during {}", run.stage)), run.updated_at.clone())),
             Some(_) => None,
             None if time(&request.requested_at).map_or(true, |at| now.signed_duration_since(at).num_seconds() > START_GRACE_SECS) => {
-                Some(("not_started".into(), Some("the updater did not start (see journalctl -u nabiman-self-update)".into()), now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)))
+                Some(("not_started".into(), Some("the updater did not start (see journalctl -u nabiman-self-update; without systemd, update.log in the updater's state directory)".into()), now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)))
             }
             None => None,
         };

@@ -97,6 +97,7 @@ pub(crate) const KNOWN: &[&str] = &[
     "NABIMAN_UPDATE_PUBLIC_KEY_FILE",
     "NABIMAN_UPDATE_INSTALL_MODE",
     "NABIMAN_UPDATE_STATE_DIR",
+    "NABIMAN_UPDATE_CONF",
 ];
 
 /// Names in the code that are not settings: build stamps, test switches,

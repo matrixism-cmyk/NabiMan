@@ -8,6 +8,7 @@
 #                  [--no-snapshot] [--snapshot-keep N]
 #   nabiman-update --rollback     back to the previous version (restart + check)
 #   nabiman-update --list         installed versions
+#   nabiman-update --conf FILE ... the same, in the directories FILE names (no systemd)
 #
 # Layout (the paths in the systemd unit never change; they are links):
 #   /usr/local/lib/nabiman/<version>/        one verified package per version
@@ -40,28 +41,46 @@
 # NABIMAN_MEC_DB, NABIMAN_UPDATE_SNAPSHOT_KEEP (0: no snapshots), NABIMAN_UPDATE_REPO and
 # NABIMAN_UPDATE_BASE_URL (a mirror laid out like GitHub's releases: <url>/latest/download/
 # and <url>/download/<version>/; also `update_base_url` in /etc/nabiman/nabiman.toml).
+#
+# Without systemd (a container, supervisor; docs/release/README.md): --conf FILE, or
+# NABIMAN_UPDATE_CONF=FILE, names the directories and the restart command, and nothing
+# outside them is written. FILE is KEY=value lines (# comments; quotes around a value
+# are dropped; nothing is expanded), written by packaging/nabiman-managed-setup:
+#   LIB_DIR       (required) the versions, with current and previous
+#   STATE_DIR     (required) state.json, history.jsonl, lock, snapshots/, update.log
+#   RESTART_CMD   (required) a shell command that restarts the server and returns once
+#                 the old process is gone (e.g. supervisorctl -c ... restart nabiman)
+#   HEALTH_URL    http://127.0.0.1:PORT of the server (default: from CONFIG_DIR/nabiman.env)
+#   CONFIG_DIR    release.pub, and nabiman.env / nabiman.toml if any (default: FILE's directory)
+#   DATA_DIR      the data directory to snapshot (default: NABIMAN_DATA_DIR in nabiman.env)
+#   MEC_DB        NABIMAN_MEC_DB, when it is outside DATA_DIR
+#   BASE_URL      a mirror (as update_base_url); KEEP: versions to keep (default 3)
+#   BIN_LINK_DIR  optional: keep links to current's programs here
+#   STATIC_LINK   optional: keep this link pointing at current/static
+# With a conf file the caller need not be root: whoever owns LIB_DIR runs it.
 set -euo pipefail
 
 PREFIX=${NABIMAN_PREFIX:-}
 LIB=$PREFIX/usr/local/lib/nabiman
 BIN=$PREFIX/usr/local/bin
-SHARE=$PREFIX/usr/local/share/nabiman
+STATIC_LINK=$PREFIX/usr/local/share/nabiman/static
 CONF=$PREFIX/etc/nabiman
 REPO=${NABIMAN_REPO:-}
 STATE_DIR=${NABIMAN_UPDATE_STATE_DIR:-$PREFIX/var/lib/nabiman-update}
 SERVICE=${NABIMAN_SERVICE:-nabiman}
 RESTART_CMD=${NABIMAN_RESTART_CMD:-}
+CONF_FILE=${NABIMAN_UPDATE_CONF:-}; CONF_DATA=""; CONF_MEC=""; CONF_BASE=""; CONF_HEALTH=""; CONF_KEEP=""
 LINKED=(nabiman-server nabiman-privileged-helper nabiman-recovery management-recovery.py)
 
 ACTION=update; VERSION=latest; BASE_URL=${NABIMAN_RELEASE_BASE:-}; ARCHIVE=""; SIGNATURE=""
 KEEP=3; RESTART=1; DOWNGRADE=0; SKIP_VERIFY=0; HEALTH_URL=""; HEALTH_TIMEOUT=60; FROM_DIR=""
-SNAPSHOT=1; SNAPSHOT_KEEP=""
+SNAPSHOT=1; SNAPSHOT_KEEP=""; AS_NAME=""
 # The run being recorded (see stage): empty until begin_run.
 RUN_ACTION=""; RUN_FROM=""; RUN_TO=""; RUN_STARTED=""; RUN_STAGES=""; RUN_SNAPSHOT=""; RUN_ENDED=""
 
 say() { printf 'nabiman-update: %s\n' "$*"; }
 die() { printf 'nabiman-update: %s\n' "$*" >&2; finish failed "$*"; exit 1; }
-usage() { sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,60p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # A setting from /etc/nabiman/nabiman.env (the last line wins; quotes dropped),
@@ -114,8 +133,34 @@ begin_run() { # action target
     RUN_ACTION=$1; RUN_TO=$2; RUN_FROM=$(current_version || true); RUN_STARTED=$(now)
 }
 
+# The configured layout: every path and the restart command come from the file.
+conf_value() { # KEY: its last KEY=value line, quotes dropped, nothing expanded
+    sed -n "s/^$1=//p" "$CONF_FILE" | tail -n1 | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+load_conf() {
+    [ -f "$CONF_FILE" ] || die "no such configuration file: $CONF_FILE"
+    case "$CONF_FILE" in /*) ;; *) CONF_FILE=$(cd "$(dirname "$CONF_FILE")" && pwd)/$(basename "$CONF_FILE") ;; esac
+    PREFIX=""
+    LIB=$(conf_value LIB_DIR); STATE_DIR=$(conf_value STATE_DIR); RESTART_CMD=$(conf_value RESTART_CMD)
+    BIN=$(conf_value BIN_LINK_DIR); STATIC_LINK=$(conf_value STATIC_LINK)
+    CONF=$(conf_value CONFIG_DIR); CONF=${CONF:-$(dirname "$CONF_FILE")}
+    CONF_DATA=$(conf_value DATA_DIR); CONF_MEC=$(conf_value MEC_DB); CONF_BASE=$(conf_value BASE_URL)
+    CONF_HEALTH=$(conf_value HEALTH_URL); CONF_KEEP=$(conf_value KEEP)
+    local name value
+    for name in LIB STATE_DIR BIN STATIC_LINK CONF CONF_DATA; do
+        value=${!name}
+        case "$value" in ""|/*) ;; *) die "$CONF_FILE: paths must be absolute, not $value" ;; esac
+    done
+    [ -n "$LIB" ] && [ -n "$STATE_DIR" ] || die "$CONF_FILE must name LIB_DIR and STATE_DIR"
+}
+for ((i = 1; i <= $#; i++)); do
+    if [ "${!i}" = --conf ]; then j=$((i + 1)); CONF_FILE=${!j:-}; [ -n "$CONF_FILE" ] || die "--conf needs a file"; fi
+done
+if [ -n "$CONF_FILE" ]; then load_conf; KEEP=${CONF_KEEP:-$KEEP}; HEALTH_URL=$CONF_HEALTH; fi
+
 while [ $# -gt 0 ]; do
     case "$1" in
+        --conf) shift 2 ;;
         --version) VERSION=${2:?}; shift 2 ;;
         --base-url) BASE_URL=${2:?}; shift 2 ;;
         --archive) ARCHIVE=${2:?}; shift 2 ;;
@@ -132,6 +177,8 @@ while [ $# -gt 0 ]; do
         --list) ACTION=list; shift ;;
         # install.sh: place a package it has already verified and extracted.
         --from-verified-dir) ACTION=place; FROM_DIR=${2:?}; shift 2 ;;
+        # nabiman-managed-setup: the directory name of a build that is not a release (dev-<commit>).
+        --as) AS_NAME=${2:?}; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
     esac
@@ -144,6 +191,9 @@ case "$SNAPSHOT_KEEP" in *[!0-9]*) die "--snapshot-keep (NABIMAN_UPDATE_SNAPSHOT
 [ -n "$REPO" ] || REPO=$(setting NABIMAN_UPDATE_REPO)
 REPO=${REPO:-matrixism-cmyk/NabiMan}
 
+[ -z "$AS_NAME" ] || [ "$ACTION" = place ] || die "--as goes with --from-verified-dir only"
+# Without root: only where the directories are named (a test prefix, a conf file).
+may_change() { [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || [ -n "$CONF_FILE" ] || die "run as root"; }
 valid_version() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$ ]]; }
 current_version() { [ -L "$LIB/current" ] && basename "$(readlink "$LIB/current")"; }
 previous_version() { [ -L "$LIB/previous" ] && basename "$(readlink "$LIB/previous")"; }
@@ -157,19 +207,21 @@ switch_to() {
     before=$(current_version || true)
     relink "$LIB/current" "$target"
     if [ -n "$before" ] && [ "$before" != "$target" ]; then relink "$LIB/previous" "$before"; fi
-    mkdir -p "$BIN" "$SHARE"
-    for name in "${LINKED[@]}"; do
-        if [ -e "$LIB/current/$name" ]; then relink "$BIN/$name" "$LIB/current/$name"; fi
-    done
-    relink "$BIN/nabiman-update" "$LIB/current/packaging/nabiman-update"
-    relink "$SHARE/static" "$LIB/current/static"
+    if [ -n "$BIN" ]; then
+        mkdir -p "$BIN"
+        for name in "${LINKED[@]}"; do
+            if [ -e "$LIB/current/$name" ]; then relink "$BIN/$name" "$LIB/current/$name"; fi
+        done
+        relink "$BIN/nabiman-update" "$LIB/current/packaging/nabiman-update"
+    fi
+    if [ -n "$STATIC_LINK" ]; then mkdir -p "$(dirname "$STATIC_LINK")"; relink "$STATIC_LINK" "$LIB/current/static"; fi
     touch "$LIB/$target"
 }
 
 # A pre-versioned install (plain files from an older install.sh) becomes a
 # version of its own, so --rollback can still return to it.
 adopt_legacy() {
-    [ -f "$BIN/nabiman-server" ] && [ ! -L "$BIN/nabiman-server" ] || return 0
+    [ -n "$BIN" ] && [ -f "$BIN/nabiman-server" ] && [ ! -L "$BIN/nabiman-server" ] || return 0
     local dir
     dir="legacy-$(date +%Y%m%d-%H%M%S)"
     say "keeping the existing (unversioned) install as $dir"
@@ -177,7 +229,7 @@ adopt_legacy() {
     for name in "${LINKED[@]}"; do
         if [ -f "$BIN/$name" ] && [ ! -L "$BIN/$name" ]; then mv "$BIN/$name" "$LIB/$dir/$name"; fi
     done
-    if [ -d "$SHARE/static" ] && [ ! -L "$SHARE/static" ]; then mv "$SHARE/static" "$LIB/$dir/static"; fi
+    if [ -n "$STATIC_LINK" ] && [ -d "$STATIC_LINK" ] && [ ! -L "$STATIC_LINK" ]; then mv "$STATIC_LINK" "$LIB/$dir/static"; fi
     # The old install had no updater: give it this one so the links stay whole.
     install -m 755 "${BASH_SOURCE[0]}" "$LIB/$dir/packaging/nabiman-update"
     echo "$dir" > "$LIB/$dir/VERSION"
@@ -190,6 +242,7 @@ place() {
     [ -x "$payload/nabiman-server" ] && [ -f "$payload/static/index.html" ] || die "package is missing the server or web interface"
     version=$(tr -d '[:space:]' < "$payload/VERSION" 2>/dev/null || true)
     valid_version "${version:-}" || die "package has no valid VERSION file"
+    if [ -n "$AS_NAME" ]; then valid_version "$AS_NAME" || die "--as must be a plain directory name"; version=$AS_NAME; fi
     mkdir -p "$LIB"
     adopt_legacy
     if [ -e "$LIB/$version" ]; then
@@ -244,8 +297,10 @@ check_running() {
     return 1
 }
 
+logs_hint() { if [ -n "$CONF_FILE" ]; then echo "the server's log"; else echo "'journalctl -u $SERVICE'"; fi; }
 restart() { # (called with 9>&-: what it starts must not inherit the lock)
     if [ -n "$RESTART_CMD" ]; then bash -c "$RESTART_CMD"; return; fi
+    [ -z "$CONF_FILE" ] || { say "no RESTART_CMD in $CONF_FILE"; return 1; }
     if systemctl is-enabled --quiet nabiman-privileged-helper 2>/dev/null; then systemctl restart nabiman-privileged-helper; fi
     systemctl restart "$SERVICE"
 }
@@ -270,9 +325,11 @@ activate() {
     stage switch
     switch_to "$version"
     say "switched to $version${before:+ (was $before)}"
-    [ "$RESTART" -eq 1 ] || { say "not restarted (--no-restart): run 'systemctl restart $SERVICE'"; return 0; }
+    [ "$RESTART" -eq 1 ] || { say "not restarted (--no-restart): run '${RESTART_CMD:-systemctl restart $SERVICE}'"; return 0; }
     stage restart
-    restart 9>&-
+    # A restart command that fails (supervisor: the new version exited at once) is
+    # not the end: the health check decides, and the way back follows from it.
+    restart 9>&- || say "the restart command failed; checking what answers"
     stage health
     if check_running "$version"; then say "$version is up and answering"; return 0; fi
     why="$version did not come up healthy within ${HEALTH_TIMEOUT}s"
@@ -281,13 +338,13 @@ activate() {
     switch_to "$before"
     # previous must not become the version that just failed.
     if [ -n "$prev_before" ]; then relink "$LIB/previous" "$prev_before"; else rm -f "$LIB/previous"; fi
-    restart 9>&-
+    restart 9>&- || say "the restart command failed; checking what answers"
     if check_running "$before"; then
         finish rolled_back "$why; rolled back to $before, which answers ($version stays installed for inspection)"
         printf 'nabiman-update: rolled back to %s (it answers); %s stays installed for inspection\n' "$before" "$version" >&2
         exit 1
     fi
-    die "$why; rolled back to $before, but it does not answer either: check 'journalctl -u $SERVICE'"
+    die "$why; rolled back to $before, but it does not answer either: check $(logs_hint)"
 }
 
 # A consistent copy of the data directory before the switch, so a version that
@@ -295,14 +352,14 @@ activate() {
 snapshot_data() { # new-version
     if [ "$SNAPSHOT" -eq 0 ] || [ "$SNAPSHOT_KEEP" -eq 0 ]; then say "no data snapshot (--no-snapshot or NABIMAN_UPDATE_SNAPSHOT_KEEP=0)"; return 0; fi
     local data tool dest mec old
-    data=$(setting NABIMAN_DATA_DIR); data=${data:-$PREFIX/var/lib/nabiman}
+    data=$CONF_DATA; [ -n "$data" ] || data=$(setting NABIMAN_DATA_DIR); data=${data:-$PREFIX/var/lib/nabiman}
     [ -d "$data" ] || { say "no data directory yet ($data): nothing to snapshot"; return 0; }
     tool="$LIB/current/nabiman-recovery"
     [ -x "$tool" ] || die "the running version has no nabiman-recovery: cannot snapshot the data (--no-snapshot goes on without)"
     dest="$STATE_DIR/snapshots/pre-$1-$(date -u +%Y%m%dT%H%M%SZ)"
     (umask 077; mkdir -p "$dest")
     chmod 700 "$STATE_DIR/snapshots"
-    mec=$(setting NABIMAN_MEC_DB)
+    mec=$CONF_MEC; [ -n "$mec" ] || mec=$(setting NABIMAN_MEC_DB)
     (umask 077; "$tool" snapshot "$data" "$dest" ${mec:+--mec-db "$mec"} >/dev/null 9>&-) \
         || die "the data snapshot failed; nothing was changed (--no-snapshot goes on without)"
     [ -n "$(ls -A "$dest")" ] || die "the data snapshot is empty; nothing was changed"
@@ -326,7 +383,7 @@ fetch_and_verify() {
     else
         if [ -z "$BASE_URL" ]; then
             # A mirror replaces https://github.com/<repo>/releases and keeps its layout.
-            root=$(setting NABIMAN_UPDATE_BASE_URL); [ -n "$root" ] || root=$(toml_setting update_base_url)
+            root=$CONF_BASE; [ -n "$root" ] || root=$(setting NABIMAN_UPDATE_BASE_URL); [ -n "$root" ] || root=$(toml_setting update_base_url)
             root=${root:-https://github.com/$REPO/releases}; root=${root%/}
             if [ "$VERSION" = latest ]; then BASE_URL="$root/latest/download"
             else BASE_URL="$root/download/$VERSION"; fi
@@ -352,6 +409,9 @@ fetch_and_verify() {
 older_than_current() { # new version older than what runs?
     local cur
     cur=$(current_version || true)
+    # Only between two releases: a development build (dev-<commit>) or an adopted
+    # install (legacy-<date>) has no place in the order, and a release may replace it.
+    [[ "$cur" =~ ^v?[0-9] ]] && [[ "$1" =~ ^v?[0-9] ]] || return 1
     [ -n "$cur" ] && [ "$cur" != "$1" ] && [ "$(printf '%s\n%s\n' "${cur#v}" "${1#v}" | sort -V | tail -n1)" = "${cur#v}" ]
 }
 
@@ -374,30 +434,32 @@ case "$ACTION" in
             echo "$name$mark"
         done ;;
     place)
-        [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || die "run as root"
+        may_change
         place "$FROM_DIR"
         if [ -n "$PLACED" ]; then switch_to "$PLACED"; say "installed $PLACED"; else switch_to "$(current_version)"; fi
         prune ;;
     rollback)
-        [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || die "run as root"
+        may_change
         prev=$(previous_version || true)
         [ -n "$prev" ] && [ -d "$LIB/$prev" ] || die "no previous version to roll back to (see --list)"
         cur=$(current_version || true)
+        [ -z "$CONF_FILE" ] || [ "$RESTART" -eq 0 ] || [ -n "$RESTART_CMD" ] || die "no RESTART_CMD in $CONF_FILE"
         begin_run rollback "$prev"
         stage switch
         switch_to "$prev"
         say "rolled back to $prev (was $cur)"
         if [ "$RESTART" -eq 1 ]; then
             stage restart
-            restart 9>&-
+            restart 9>&- || say "the restart command failed; checking what answers"
             stage health
-            check_running "$prev" || die "$prev does not answer either: check 'journalctl -u $SERVICE'"
+            check_running "$prev" || die "$prev does not answer either: check $(logs_hint)"
             say "$prev is up and answering"
         fi
         finish "done" ;;
     update)
-        [ "$(id -u)" -eq 0 ] || [ -n "$PREFIX" ] || die "run as root"
+        may_change
         [ -L "$LIB/current" ] || die "no versioned install in $LIB: install with install.sh first"
+        [ -z "$CONF_FILE" ] || [ "$RESTART" -eq 0 ] || [ -n "$RESTART_CMD" ] || die "no RESTART_CMD in $CONF_FILE (--no-restart installs without restarting)"
         if [ -z "$ARCHIVE" ] && [ "$VERSION" != latest ]; then begin_run update "$VERSION"; else begin_run update ""; fi
         stage download
         fetch_and_verify

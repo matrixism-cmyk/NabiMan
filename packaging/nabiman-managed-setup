@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# nabiman-managed-setup: lay out a NabiMan install that updates itself without
+# systemd (a container, supervisor, any process manager), all under one directory.
+#
+#   nabiman-managed-setup --prefix DIR --restart-cmd CMD --release-key FILE [options]
+#
+#   --prefix DIR         where everything goes (mount it as a volume in a container)
+#   --from-dir DIR       an extracted, verified package (default: the package this
+#                        script is part of)
+#   --name NAME          install the package under this name instead of its VERSION:
+#                        a build that is not a release (dev-<commit>)
+#   --restart-cmd CMD    how the server is restarted; must return once the old process
+#                        is gone (supervisorctl -c /etc/supervisord.conf restart nabiman)
+#   --release-key FILE   the release signing key (docs/release/nabiman-release.pub);
+#                        later updates are checked with it
+#   --port N             the server's port on 127.0.0.1 (default 8080), or
+#   --health-url URL     where the updater asks whether the server answers
+#   --data-dir DIR       the server's data directory (default PREFIX/data)
+#   --state-dir DIR      the updater's own directory (default PREFIX/update-state)
+#   --base-url URL       a release mirror (as update_base_url)
+#   --keep N             versions to keep (default 3)
+#   --static-link PATH   keep this link pointing at the current static folder
+#   --bin-link-dir DIR   keep links to the current programs in this directory
+#
+# It writes, and starts or restarts nothing:
+#   PREFIX/releases/<version>/      the package; releases/current -> the one in use
+#   PREFIX/current                  -> releases/current
+#   PREFIX/update.conf              what nabiman-update reads (see its --help)
+#   PREFIX/release.pub              the signing key
+#   PREFIX/nabiman-update           runs the current updater with update.conf
+#   PREFIX/nabiman-start.sh         starts the current server (written once; edit it)
+#   PREFIX/update-state/, PREFIX/data/
+# Run again with another package to add a version; an existing update.conf and
+# nabiman-start.sh are kept as they are. Not root-only: whoever runs the server
+# owns PREFIX (as root, the files are root's).
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PREFIX=""; FROM_DIR=""; NAME=""; RESTART_CMD=""; KEY=""; PORT=8080; HEALTH_URL=""; DATA_DIR=""; STATE_DIR=""
+BASE_URL=""; KEEP=""; STATIC_LINK=""; BIN_LINK_DIR=""
+
+die() { printf 'nabiman-managed-setup: %s\n' "$*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --prefix) PREFIX=${2:?}; shift 2 ;;
+        --from-dir) FROM_DIR=${2:?}; shift 2 ;;
+        --name) NAME=${2:?}; shift 2 ;;
+        --restart-cmd) RESTART_CMD=${2:?}; shift 2 ;;
+        --release-key) KEY=${2:?}; shift 2 ;;
+        --port) PORT=${2:?}; shift 2 ;;
+        --health-url) HEALTH_URL=${2:?}; shift 2 ;;
+        --data-dir) DATA_DIR=${2:?}; shift 2 ;;
+        --state-dir) STATE_DIR=${2:?}; shift 2 ;;
+        --base-url) BASE_URL=${2:?}; shift 2 ;;
+        --keep) KEEP=${2:?}; shift 2 ;;
+        --static-link) STATIC_LINK=${2:?}; shift 2 ;;
+        --bin-link-dir) BIN_LINK_DIR=${2:?}; shift 2 ;;
+        -h|--help) sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+done
+[ -n "$PREFIX" ] || die "--prefix DIR is required"
+case "$PORT" in ''|*[!0-9]*) die "--port must be a number" ;; esac
+FROM_DIR=${FROM_DIR:-$(dirname "$HERE")}
+[ -x "$FROM_DIR/nabiman-server" ] && [ -f "$FROM_DIR/static/index.html" ] && [ -f "$FROM_DIR/VERSION" ] && [ -f "$FROM_DIR/packaging/nabiman-update" ] \
+    || die "$FROM_DIR is not an extracted NabiMan package (nabiman-server, static/, VERSION, packaging/)"
+mkdir -p "$PREFIX"
+PREFIX=$(cd "$PREFIX" && pwd)
+FROM_DIR=$(cd "$FROM_DIR" && pwd)
+absolute() { case "$2" in ""|/*) ;; *) die "$1 must be an absolute path" ;; esac; }
+absolute --data-dir "$DATA_DIR"; absolute --state-dir "$STATE_DIR"; absolute --static-link "$STATIC_LINK"; absolute --bin-link-dir "$BIN_LINK_DIR"
+# One line each in update.conf: no quotes or line breaks to get wrong.
+for value in "$PREFIX" "$RESTART_CMD" "$HEALTH_URL" "$DATA_DIR" "$STATE_DIR" "$BASE_URL" "$STATIC_LINK" "$BIN_LINK_DIR"; do
+    case "$value" in *$'\n'*) die "values may not contain line breaks" ;; esac
+done
+case "$RESTART_CMD" in \"*\"|\'*\') die "--restart-cmd may not begin and end with a quote (update.conf drops them)" ;; esac
+
+LIB=$PREFIX/releases
+CONF=$PREFIX/update.conf
+mkdir -p "$LIB"
+
+if [ -f "$CONF" ]; then
+    say "keeping $CONF"
+    if [ -n "$RESTART_CMD$HEALTH_URL$DATA_DIR$STATE_DIR$BASE_URL$KEEP$STATIC_LINK$BIN_LINK_DIR" ]; then
+        say "  (it exists, so the options that would go into it were not used: edit the file)"
+    fi
+else
+    [ -n "$RESTART_CMD" ] || die "--restart-cmd is required the first time (how is the server restarted?)"
+    STATE_DIR=${STATE_DIR:-$PREFIX/update-state}
+    DATA_DIR=${DATA_DIR:-$PREFIX/data}
+    HEALTH_URL=${HEALTH_URL:-http://127.0.0.1:$PORT}
+    {
+        echo "# NabiMan's update layout (packaging/nabiman-managed-setup). KEY=value, nothing is expanded."
+        echo "# nabiman-update --help explains each key. The server reads this file too (NABIMAN_UPDATE_CONF)."
+        echo "LIB_DIR=$LIB"
+        echo "STATE_DIR=$STATE_DIR"
+        echo "CONFIG_DIR=$PREFIX"
+        echo "DATA_DIR=$DATA_DIR"
+        echo "HEALTH_URL=$HEALTH_URL"
+        echo "RESTART_CMD=$RESTART_CMD"
+        [ -z "$BASE_URL" ] || echo "BASE_URL=$BASE_URL"
+        [ -z "$KEEP" ] || echo "KEEP=$KEEP"
+        [ -z "$STATIC_LINK" ] || echo "STATIC_LINK=$STATIC_LINK"
+        [ -z "$BIN_LINK_DIR" ] || echo "BIN_LINK_DIR=$BIN_LINK_DIR"
+    } > "$CONF.new.$$"
+    chmod 644 "$CONF.new.$$"
+    mv -f "$CONF.new.$$" "$CONF"
+    say "wrote $CONF"
+fi
+conf() { sed -n "s/^$1=//p" "$CONF" | tail -n1; }
+STATE_DIR=$(conf STATE_DIR); DATA_DIR=$(conf DATA_DIR); HEALTH_URL=$(conf HEALTH_URL)
+[ -n "$STATE_DIR" ] || die "$CONF has no STATE_DIR"
+mkdir -p "$STATE_DIR"; chmod 755 "$STATE_DIR"
+if [ -n "$DATA_DIR" ] && [ ! -d "$DATA_DIR" ]; then mkdir -p "$DATA_DIR"; chmod 700 "$DATA_DIR"; fi
+
+if [ -n "$KEY" ]; then
+    [ -f "$KEY" ] || die "no such key file: $KEY"
+    if ! cmp -s "$KEY" "$PREFIX/release.pub"; then install -m 644 "$KEY" "$PREFIX/release.pub"; say "wrote $PREFIX/release.pub"; fi
+elif [ ! -f "$PREFIX/release.pub" ]; then
+    die "--release-key FILE is required the first time (docs/release/nabiman-release.pub of the release you verified)"
+fi
+
+# The package becomes releases/<version> the same way an update's does: a copy
+# beside the versions, then nabiman-update's own placing and switching.
+STAGE=$(mktemp -d "$LIB/.setup.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+# As root the copy is root's whoever built the package: the server refuses to run
+# an updater that another account could change.
+cp -a --no-preserve=ownership "$FROM_DIR" "$STAGE/nabiman"
+chmod -R go-w "$STAGE/nabiman"
+bash "$FROM_DIR/packaging/nabiman-update" --conf "$CONF" --from-verified-dir "$STAGE/nabiman" ${NAME:+--as "$NAME"}
+ln -sfn releases/current "$PREFIX/current.new.$$" && mv -Tf "$PREFIX/current.new.$$" "$PREFIX/current"
+
+cat > "$PREFIX/nabiman-update.new.$$" <<WRAP
+#!/bin/sh
+# Updates this install by hand: ./nabiman-update [--version vX.Y.Z | --rollback | --list]
+exec "$LIB/current/packaging/nabiman-update" --conf "$CONF" "\$@"
+WRAP
+chmod 755 "$PREFIX/nabiman-update.new.$$"
+mv -f "$PREFIX/nabiman-update.new.$$" "$PREFIX/nabiman-update"
+
+START=$PREFIX/nabiman-start.sh
+if [ -e "$START" ]; then
+    say "keeping $START"
+else
+    PORT_OF=${HEALTH_URL##*:}; case "$PORT_OF" in ''|*[!0-9]*) PORT_OF=$PORT ;; esac
+    sed -e "s|^PREFIX=.*|PREFIX=$PREFIX|" -e "s|^export NABIMAN_DATA_DIR=.*|export NABIMAN_DATA_DIR=\"${DATA_DIR:-$PREFIX/data}\"|" \
+        -e "s|^export NABIMAN_PORT=.*|export NABIMAN_PORT=$PORT_OF|" "$LIB/current/packaging/nabiman-managed-start.sh.example" > "$START.new.$$"
+    chmod 755 "$START.new.$$"
+    mv -f "$START.new.$$" "$START"
+    say "wrote $START"
+fi
+
+CURRENT=$(basename "$(readlink "$LIB/current")")
+cat <<DONE
+
+=== NabiMan layout ready in $PREFIX (current: $CURRENT) ===
+Nothing was started or restarted.
+
+Start the server with (edit it first: port, data directory, your other settings):
+  $START
+which runs $LIB/current/nabiman-server with
+  NABIMAN_UPDATE_CONF=$CONF  NABIMAN_STATIC=$LIB/current/static
+
+supervisor: see $LIB/current/packaging/nabiman-supervisor.conf.example
+  [program:nabiman]
+  command=$START
+No process manager (a plain container): $START --loop, with
+  RESTART_CMD=$START --restart   in $CONF
+
+The first start needs the first administrator's password: NABIMAN_PASSWORD (12+ characters).
+Restart command recorded in update.conf: $(conf RESTART_CMD)
+Updates: the screen (시스템 → 나비맨 업데이트), or $PREFIX/nabiman-update [--rollback | --list]
+DONE

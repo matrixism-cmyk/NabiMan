@@ -54,6 +54,9 @@
 # update_check = "off"
 # update_base_url = "https://mirror.example/nabiman/releases"
 # update_snapshot_keep = 2
+# systemd 없는 설치(컨테이너·supervisor): nabiman-managed-setup이 만든 배치 파일.
+# 보통은 시작 스크립트가 NABIMAN_UPDATE_CONF로 넘깁니다 (docs/release/README.md).
+# update_conf = "/opt/nabiman/update.conf"
 
 # Tables come last: every key after [name] belongs to it.
 

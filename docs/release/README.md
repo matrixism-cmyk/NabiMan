@@ -270,9 +270,12 @@ nabiman-update --list                  # 설치된 버전, current/previous 표�
 
   | 형태 | 판별 | 화면 |
   |---|---|---|
-  | 패키지 설치 | 실행 파일이 `/usr/local/lib/nabiman/<버전>/nabiman-server`이고 `current` 링크와 `/usr/local/bin/nabiman-update`가 있고 systemd가 도는 서버 | "지금 업데이트", "이전 버전으로 되돌리기", 설치된 버전 목록 |
-  | 소스 빌드 설치 | 그 밖의, systemd가 도는 서버 | 단추 없음. 이유와 패키지 설치로 옮기는 방법(이 문서의 「고객 서버에 설치」) |
-  | 개발 서버 | systemd가 없는 서버(이 개발 서버, 컨테이너) | "개발 서버: 직접 배포". 알림과 목록만 |
+  | 패키지 설치 (`packaged`) | 실행 파일이 `/usr/local/lib/nabiman/<버전>/nabiman-server`이고 `current` 링크와 `/usr/local/bin/nabiman-update`가 있고 systemd가 도는 서버 | "지금 업데이트", "이전 버전으로 되돌리기", 설치된 버전 목록 |
+  | 패키지 설치, systemd 없이 (`managed`) | `update_conf`가 가리키는 배치에서 실행 중인 서버([아래](#systemd-없이컨테이너supervisor)) | 패키지 설치와 같음. 설치 위치(`LIB_DIR`, `update.conf`)를 함께 표시 |
+  | 소스 빌드 설치 (`source`) | 그 밖의, systemd가 도는 서버 | 단추 없음. 이유와 패키지 설치로 옮기는 방법(이 문서의 「고객 서버에 설치」) |
+  | 개발 서버 (`dev`) | 그 밖의, systemd가 없는 서버 | "개발 서버: 직접 배포". 알림과 목록만 |
+
+- **개발 빌드**: 버전 폴더에서 돌고 있지만 그 버전의 릴리스가 아닌 빌드(손으로 배포한 빌드, 릴리스 전 커밋의 CI 패키지)는 화면에 "개발 빌드: 릴리스보다 앞선 빌드일 수 있습니다"로 표시합니다(`current.dev_build`). 판별은 셋 중 하나입니다: 폴더 이름이 서버가 알리는 버전과 다름(`dev-<커밋>`), 폴더의 `VERSION`이 그 버전과 다름(`v1.0.2-15-g230dc32`), 실행 중인 파일이 폴더의 `release-manifest.json`에 적힌 것과 다름. 개발 빌드가 알리는 버전과 최신 릴리스가 같으면 새 버전으로 알리지 않고(위쪽 알림도 없음), 더 새로운 릴리스가 있으면 단추가 그대로 나오며 확인 창이 "릴리스를 설치하면 개발 빌드가 릴리스로 바뀐다"고 알려 줍니다. 버전 폴더 밖에서 도는 서버(소스 빌드·개발 서버)는 판별하지 않습니다.
 
 - **설치**: "지금 업데이트"를 누르면 확인 창을 거쳐 `systemd-run --unit=nabiman-self-update --collect … /usr/local/bin/nabiman-update --version <버전>`이 실행됩니다(되돌리기는 `--rollback`). 별도의 임시 unit이므로 업데이트가 API(와 도우미)를 재시작해도 끝까지 돌고, unit 이름이 하나라 실행 중에는 두 번째가 시작되지 않습니다. 요청에서 오는 값은 버전 하나뿐이고(`vMAJOR.MINOR.PATCH` 꼴만), 그 버전도 서명이 확인된 색인의 최신 버전과 같아야 합니다. 주소·옵션은 넘길 수 없습니다. 패키지의 서명은 `nabiman-update`가 다시 확인합니다.
 - **누가 실행하나**: 명령은 한 곳(`privileged::system_ops::self_update_plan`)에서 만들어 두 경로가 똑같은 것을 실행합니다.
@@ -324,6 +327,169 @@ scripts/dev-fetch-ci-build.sh 3dd32b2 /workspace/nabiman/tmp/ci-build     # 커�
 **설치하거나 재시작하지 않고 `/workspace/nabiman/bin`도 건드리지 않습니다.** 배포는 `<out-dir>`에서 평소 절차대로 직접 합니다. CI가 실패했으면(실행 주소와 함께), 그 커밋의 실행이나 산출물이 없으면(문서만 바꾼 커밋, 14일 경과), `gh`가 로그인되어 있지 않으면 이유를 말하고 멈춥니다(종료 코드 1 또는 2).
 
 급한 수정은 지금처럼 로컬에서 빌드해 배포해도 됩니다(`cd backend && cargo build --release --locked`, 또는 glibc 2.28용 `scripts/build-release-binaries.sh`). CI를 기다릴 수 없을 때, GitHub에 닿지 않을 때, 아직 push하지 않은 변경을 시험할 때가 그렇습니다. 그 뒤 push해서 CI가 같은 커밋을 확인하게 합니다.
+
+## systemd 없이(컨테이너·supervisor)
+
+systemd가 없는 곳(컨테이너, supervisor·s6·runit 아래)에서도 화면의 "지금 업데이트"와 "이전 버전으로 되돌리기"가 동작하게 하는 설치 형태입니다. 버전 폴더·`current`/`previous` 링크·서명 확인·데이터 스냅숏·정상 확인·자동 되돌리기는 위와 똑같고, 달라지는 것은 세 가지입니다: 경로를 운영자가 정하고(폴더 하나 아래에 모두), 재시작은 운영자가 적어 준 명령으로 하고, 업데이트 프로그램을 systemd unit 대신 **분리된 프로세스**로 시작합니다.
+
+### 배치
+
+```
+PREFIX/releases/v1.0.3/          검증한 패키지 그대로
+PREFIX/releases/dev-230dc32/     손으로 넣은 개발 빌드(있다면)
+PREFIX/releases/current  -> v1.0.3      지금 쓰는 버전
+PREFIX/releases/previous -> v1.0.2      되돌리기가 돌아갈 버전
+PREFIX/current           -> releases/current
+PREFIX/update.conf               배치 파일(아래)
+PREFIX/release.pub               릴리스 서명 공개 키
+PREFIX/update-state/             state.json, history.jsonl, lock, snapshots/, update.log
+PREFIX/nabiman-update            손으로 업데이트할 때: current의 nabiman-update를 --conf와 함께 실행
+PREFIX/nabiman-start.sh          시작 스크립트(한 번만 만들어 주고, 그 뒤로는 운영자의 것)
+PREFIX/data/                     데이터 디렉터리(--data-dir로 다른 곳 지정 가능)
+```
+
+`nabiman-update`가 쓰는 것은 모두 `update.conf`에 적힌 폴더 안입니다. 컨테이너에서는 `PREFIX`(와 데이터 디렉터리)를 **볼륨으로** 붙입니다. 이미지 안에 두면 컨테이너를 다시 만들 때 업데이트한 버전이 사라집니다.
+
+### update.conf
+
+한 가지 파일이 배치를 정합니다. `nabiman-update --conf FILE`(또는 `NABIMAN_UPDATE_CONF=FILE`)과 서버(`update_conf` / `NABIMAN_UPDATE_CONF`)가 같은 파일을 읽습니다. 지정하지 않으면 둘 다 지금까지의 systemd 경로를 그대로 씁니다. 형식은 `KEY=값` 줄이고(`#` 주석, 값을 감싼 따옴표는 뺌, 변수 확장 없음), 경로는 절대 경로여야 합니다.
+
+| 키 | 필수 | 뜻 |
+|---|---|---|
+| `LIB_DIR` | 예 | 버전 폴더와 `current`/`previous`가 있는 곳(`PREFIX/releases`) |
+| `STATE_DIR` | 예 | 진행 상태·기록·잠금·스냅숏·`update.log` |
+| `RESTART_CMD` | 예 | 서버를 재시작하는 셸 명령. **이전 프로세스가 끝난 뒤에 돌아와야** 합니다(`supervisorctl … restart nabiman`이 그렇습니다). 실패해도(새 버전이 바로 죽어 supervisor가 오류를 낸 경우) 업데이트는 멈추지 않고 정상 확인으로 판단합니다 |
+| `HEALTH_URL` | 권장 | 정상 확인 주소(`http://127.0.0.1:포트`). 없으면 `CONFIG_DIR/nabiman.env`의 `NABIMAN_PORT`·`NABIMAN_LISTEN`, 그것도 없으면 8080 |
+| `CONFIG_DIR` | 아니오 | `release.pub`(그리고 있다면 `nabiman.env`·`nabiman.toml`)이 있는 곳. 기본값은 이 파일이 있는 폴더 |
+| `DATA_DIR` | 권장 | 업데이트 전에 스냅숏할 데이터 디렉터리. 없으면 `nabiman.env`의 `NABIMAN_DATA_DIR`, 그것도 없으면 `/var/lib/nabiman` |
+| `MEC_DB` | 아니오 | `NABIMAN_MEC_DB`를 데이터 디렉터리 밖에 둔 경우 그 파일 |
+| `BASE_URL` | 아니오 | 사내 미러(서버의 `update_base_url`과 같은 값을 적습니다) |
+| `KEEP` | 아니오 | 남길 버전 수(기본 3, current·previous는 항상 남김) |
+| `BIN_LINK_DIR` | 아니오 | 이 폴더에 `nabiman-server` 등의 링크를 current로 유지 |
+| `STATIC_LINK` | 아니오 | 이 링크를 `current/static`으로 유지 |
+
+systemd의 unit 이름(`NABIMAN_SERVICE`)은 이 형태에서 쓰지 않습니다. 이 파일은 "root로 무엇을 실행할지"를 정하므로, 서버는 **root 또는 나비맨을 실행하는 계정의 파일이고 다른 계정이 쓸 수 없을 때만** 읽습니다. 업데이트 프로그램(`LIB_DIR/current/packaging/nabiman-update`)도 같은 조건을 봅니다(아니면 단추가 꺼지고 `no_updater`로 이유를 표시).
+
+### 설치
+
+릴리스의 `install.sh`로(받기·서명 확인까지 한 번에, root 불필요):
+
+```sh
+curl -fsSLO https://github.com/matrixism-cmyk/NabiMan/releases/latest/download/install.sh
+bash install.sh --layout managed --prefix /opt/nabiman --port 8080 \
+  --restart-cmd 'supervisorctl -c /etc/supervisor/supervisord.conf restart nabiman'
+```
+
+또는 이미 검증해 푼 패키지에서 직접([받은 파일 직접 검증하기](#받은-파일-직접-검증하기)의 `--extract-to`):
+
+```sh
+./nabiman-verified/nabiman/packaging/nabiman-managed-setup --prefix /opt/nabiman --port 8080 \
+  --restart-cmd 'supervisorctl -c /etc/supervisor/supervisord.conf restart nabiman' \
+  --release-key nabiman-release.pub
+```
+
+`nabiman-managed-setup`은 위 배치를 만들고 시작 방법을 출력할 뿐, **아무것도 시작하거나 재시작하지 않고 systemd를 건드리지 않습니다.** 다시 실행해도 됩니다: 같은 패키지면 그대로, 다른 패키지면 버전이 하나 더해지고 `current`가 그쪽으로 바뀝니다. 이미 있는 `update.conf`와 `nabiman-start.sh`는 고치지 않습니다. 옵션은 `--help`에 있습니다(`--data-dir`, `--state-dir`, `--health-url`, `--base-url`, `--keep`, `--static-link`, `--bin-link-dir`, 개발 빌드용 `--name`).
+
+시작 스크립트(`PREFIX/nabiman-start.sh`, 원본은 [`packaging/nabiman-managed-start.sh.example`](../../packaging/nabiman-managed-start.sh.example))는 설정을 export하고 `PREFIX/releases/current/nabiman-server`를 실행합니다. 꼭 있어야 하는 것은 두 줄입니다.
+
+```sh
+export NABIMAN_UPDATE_CONF=/opt/nabiman/update.conf
+export NABIMAN_STATIC=/opt/nabiman/releases/current/static
+exec /opt/nabiman/releases/current/nabiman-server
+```
+
+- **supervisor**: [`packaging/nabiman-supervisor.conf.example`](../../packaging/nabiman-supervisor.conf.example). `command=PREFIX/nabiman-start.sh`, `RESTART_CMD=supervisorctl -c … restart nabiman`. `stopasgroup`·`killasgroup`은 켜도 꺼도 됩니다(아래 "분리 실행"). `startsecs`를 0으로 두지는 마세요: 바로 죽는 버전을 "시작 실패"로 잡아야 합니다.
+- **프로세스 관리자가 없는 컨테이너**: `PREFIX/nabiman-start.sh --loop`을 컨테이너의 명령으로 쓰고 `RESTART_CMD=PREFIX/nabiman-start.sh --restart`로 둡니다. 루프가 서버가 끝날 때마다 `current`를 다시 시작하고, `--restart`는 돌고 있는 서버를 멈춘 뒤 끝날 때까지 기다립니다. `docker run --init`(tini)과 함께 쓰기를 권합니다. **컨테이너 자체를 재시작하는 명령은 `RESTART_CMD`로 쓸 수 없습니다**: 업데이트 프로그램도 그 컨테이너 안에서 돌기 때문에 함께 죽어, 정상 확인과 자동 되돌리기를 하지 못합니다.
+- **Dockerfile 사용자**: 저장소의 `Dockerfile`은 실행 파일을 이미지에 넣는 형태(`dev`로 표시, 업데이트는 새 이미지로)입니다. 화면에서 업데이트하려면 실행에 필요한 패키지(tmux, ssh, sshpass, socat, python3, curl, util-linux)만 넣은 이미지에 `PREFIX`와 데이터 디렉터리를 볼륨으로 붙이고, 처음 한 번 `install.sh --layout managed --prefix PREFIX …`를 실행한 뒤 `PREFIX/nabiman-start.sh --loop`(또는 supervisor)로 시작합니다.
+- 첫 시작에는 관리자 초기 비밀번호가 필요합니다(`NABIMAN_PASSWORD`, 12자 이상. 시작 스크립트에 적지 말고 비밀 파일에서 읽어 넘깁니다).
+
+### 업데이트와 되돌리기가 도는 방식
+
+- 서버는 `update_conf`가 있고, 실행 파일이 `LIB_DIR/<폴더>/nabiman-server`이고, `LIB_DIR/current`가 **바로 그 폴더**를 가리키고, 그 안에 `packaging/nabiman-update`가 있으면 이 형태(`managed`)로 봅니다. systemd(`/run/systemd/system`)는 보지 않습니다. `current`가 다른 폴더를 가리키면(`current_elsewhere`) 단추를 끕니다: 그 상태로 업데이트하면 지금 도는 프로그램은 바뀌지 않기 때문입니다.
+- **분리 실행**: "지금 업데이트"를 누르면 서버가 `LIB_DIR/current/packaging/nabiman-update --conf <update.conf> --version <버전>`(되돌리기는 `--rollback`)을 직접 시작합니다. 명령은 systemd 형태와 같은 함수(`privileged::system_ops::self_update_plan`)가 만들고, 요청에서 오는 값은 여전히 검증된 버전 하나뿐입니다. 시작할 때 새 세션(`setsid`)의 리더로 만들고, 표준 입력은 `/dev/null`, 출력은 `STATE_DIR/update.log`, 환경 변수는 `PATH`·`LC_ALL`만 넘깁니다. 그래서 업데이트 프로그램은 서버의 프로세스 그룹에도 터미널에도 속하지 않고, supervisor가 서버를(`stopasgroup`·`killasgroup`으로 그룹 전체를) 멈춰도 끝까지 돕니다. 터미널 세션을 쥔 tmux 서버도 원래 자기 세션에서 도는 데몬이라 재시작에 영향받지 않습니다.
+- 서버가 root일 필요는 없습니다. `LIB_DIR`를 소유한 계정으로 서버를 실행하면 그 계정이 업데이트합니다(`nabiman-update --conf`도 root를 요구하지 않음). 동시 실행은 잠금(`STATE_DIR/lock`)과 화면의 "진행 중" 확인으로 막습니다.
+- 정상 확인은 `HEALTH_URL`의 `GET /api/healthz`(없으면 `/`와 `/api/server/status`)입니다. systemd 형태처럼 "MainPID가 새 실행 파일인지"는 볼 수 없으므로, `RESTART_CMD`가 이전 프로세스가 끝나기 전에 돌아오면 이전 서버의 응답을 새 버전의 것으로 볼 수 있습니다.
+- 손으로: `PREFIX/nabiman-update [--version vX.Y.Z | --archive FILE | --rollback | --list]`.
+
+### 한계
+
+- **서비스 모드(권한 도우미)는 없습니다.** 도우미는 systemd 서비스라서, 이 형태에서는 root 모드로만(서버 계정이 직접) 업데이트합니다. `run_mode = service`면 단추를 끄고 이유(`managed_service_mode`)를 표시합니다.
+- 재시작을 맡길 프로세스 관리자(또는 `--loop`)가 있어야 합니다. `RESTART_CMD`가 없으면 `nabiman-update`는 받기 전에 멈춥니다.
+- 정상 확인이 프로세스가 아니라 주소만 봅니다(위).
+- 컨테이너를 다시 만들면 `PREFIX` 밖은 초기화됩니다. 볼륨이 아닌 곳에 설치했다면 업데이트도 함께 사라집니다.
+- 시험: `scripts/test-nabiman-update.py`의 `test_configured_layout_without_systemd`(설치, `--loop`으로 실행, 업데이트, 자동 되돌리기, 손으로 되돌리기, 잠금, 스냅숏, 개발 빌드 → 릴리스), 백엔드의 `self_update_detached_tests`(시작한 프로세스의 그룹을 SIGTERM·SIGKILL로 죽여도 업데이트 프로그램이 끝까지 도는지), `managed_tests`.
+
+### 개발 빌드와 함께 쓰기
+
+릴리스가 아닌 빌드를 손으로 넣을 때도 배치를 깨지 않으려면 **버전 폴더로** 넣습니다. 풀어 둔 패키지(CI의 `package-x86_64-unsigned`를 푼 것)에서:
+
+```sh
+PREFIX/releases/current/packaging/nabiman-managed-setup --prefix PREFIX \
+  --from-dir /path/to/nabiman --name dev-<커밋>
+# 그리고 평소처럼 재시작 (setup은 재시작하지 않습니다)
+```
+
+`releases/dev-<커밋>/`이 생기고 `current`가 그쪽으로, `previous`가 직전 것으로 바뀝니다. 화면은 설치된 버전 목록에 `dev-<커밋>`을 보여 주고 "개발 빌드"로 표시합니다. 그 상태에서 더 새로운 릴리스가 나오면 단추로 설치할 수 있고(`previous`는 개발 빌드가 되어 "이전 버전으로 되돌리기"로 돌아올 수 있음), `nabiman-update`는 개발 빌드(`dev-*`)에서 릴리스로 갈 때 낮은 버전 검사(`--allow-downgrade`)를 하지 않습니다. 개발 빌드가 알리는 버전과 같은 번호의 릴리스로 바꾸려면(화면은 "최신"으로 보고 단추를 내지 않음) 명령으로 합니다: `PREFIX/nabiman-update --version v1.0.2`. 오래된 폴더는 `KEEP`개를 넘으면 다음 업데이트나 setup 때 지워집니다. 폴더에는 적어도 `nabiman-server`, `static/`, `VERSION`, `packaging/nabiman-update`가 있어야 하고, 스냅숏과 다음 업데이트의 서명 확인을 위해 `nabiman-recovery`와 `verify-release.py`도 있어야 합니다(패키지를 푼 폴더에는 모두 있습니다).
+
+### 이 개발 서버(bebo)를 옮기는 순서
+
+이 서버의 사실: Kubernetes 파드(systemd 없음, `/workspace`만 유지), supervisord가 root로 `/workspace/nabiman/bin/start-nabiman.sh`를 실행하고 그 스크립트가 `/workspace/nabiman/bin/nabiman-server`를 `exec`, 화면은 `/workspace/nabiman/static` → `deployments/<이름>/static`, 데이터 `/workspace/var/lib/nabiman`(설정 `nabiman.toml`도 거기), `127.0.0.1:18080`, 재시작은 `supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman`. 서버가 root이므로 **배치의 파일은 root 소유여야** 합니다(아래 명령을 `sudo`로 실행하면 그렇게 됩니다. `nabi` 소유면 단추가 꺼지고 `no_updater`가 표시됩니다).
+
+`<커밋>`은 이 기능이 들어 있는 빌드의 커밋, `PKG`는 그 CI 패키지를 푼 폴더(`/workspace/nabiman/ci-build-<커밋>/nabiman`)입니다.
+
+1. **백업.** 시작 스크립트, 지금의 화면 링크, 데이터 스냅숏:
+   ```sh
+   sudo cp -a /workspace/nabiman/bin/start-nabiman.sh /workspace/nabiman/bin/start-nabiman.sh.pre-managed
+   readlink /workspace/nabiman/static | sudo tee /workspace/nabiman/static.pre-managed.txt
+   sudo install -d -m 700 /workspace/nabiman/pre-managed-snapshot
+   sudo /workspace/nabiman/bin/nabiman-recovery snapshot /workspace/var/lib/nabiman /workspace/nabiman/pre-managed-snapshot
+   ```
+2. **배치 만들기**(아무것도 재시작하지 않음, 지금 도는 서버는 그대로):
+   ```sh
+   sudo bash PKG/packaging/nabiman-managed-setup --prefix /workspace/nabiman \
+     --from-dir PKG --name dev-<커밋> \
+     --restart-cmd 'supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman' \
+     --health-url http://127.0.0.1:18080 \
+     --data-dir /workspace/var/lib/nabiman \
+     --state-dir /workspace/nabiman/update-state \
+     --release-key /workspace/nabiman/src/docs/release/nabiman-release.pub
+   ```
+   생기는 것: `/workspace/nabiman/releases/dev-<커밋>/`, `releases/current`, `current`, `update.conf`, `release.pub`, `update-state/`, `nabiman-update`, `nabiman-start.sh`(견본. 이 서버는 3번의 기존 스크립트를 계속 씁니다). `bin/`, `static`, `deployments/`는 건드리지 않습니다. `NABIMAN_MEC_DB`를 데이터 디렉터리 밖에 두었다면 `update.conf`에 `MEC_DB=<그 파일>`을 한 줄 더합니다. 사내 미러를 쓰지 않으므로 `BASE_URL`은 적지 않습니다.
+3. **시작 스크립트 고치기.** `/workspace/nabiman/bin/start-nabiman.sh`에서 세 줄만 바꾸고 나머지(포트, 데이터 디렉터리, `PATH`, 그 밖의 export)는 그대로 둡니다:
+   ```sh
+   export NABIMAN_UPDATE_CONF=/workspace/nabiman/update.conf          # 추가
+   export NABIMAN_STATIC=/workspace/nabiman/releases/current/static   # 전: /workspace/nabiman/static
+   exec /workspace/nabiman/releases/current/nabiman-server            # 전: exec /workspace/nabiman/bin/nabiman-server
+   ```
+   고친 뒤의 모양(이 서버의 다른 export는 생략):
+   ```sh
+   #!/bin/bash
+   export PATH=…                                   # 지금 그대로 (tmux 3.8, /workspace/opt/bin)
+   export NABIMAN_PORT=18080
+   export NABIMAN_DATA_DIR=/workspace/var/lib/nabiman
+   export NABIMAN_SERIAL_GROUP=nabi
+   export NABIMAN_UPDATE_CONF=/workspace/nabiman/update.conf
+   export NABIMAN_STATIC=/workspace/nabiman/releases/current/static
+   exec /workspace/nabiman/releases/current/nabiman-server
+   ```
+   supervisor 설정(`[program:nabiman]`)은 고칠 것이 없습니다(`startsecs=5`라 바로 죽는 버전은 시작 실패로 잡힙니다).
+4. **재시작**: `supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman`. 열려 있는 터미널 세션은 평소 재시작처럼 유지됩니다.
+5. **확인.** 시스템 → 나비맨 업데이트에서 설치 형태가 "패키지 설치(systemd 없이: 컨테이너·supervisor)", 설치 위치가 `/workspace/nabiman/releases`, 설치된 버전에 `dev-<커밋>`(현재), 그리고 "개발 빌드" 표시가 보여야 합니다. `GET /api/system/update`의 `install.mode`가 `managed`, `apply.blockers`에 `no_updater`·`settings`가 없어야 합니다. "지금 확인"을 눌러 색인 확인이 되는지 봅니다.
+6. **명령으로도 확인**: `sudo /workspace/nabiman/nabiman-update --list`가 `dev-<커밋> (current)`를 보여 주면 배치를 제대로 읽는 것입니다(아무것도 바꾸지 않음). 실제 업데이트는 다음 릴리스가 나왔을 때 단추로 합니다. 그 전에 재시작 명령까지 시험해 보려면 개발 빌드를 한 번 더 넣은 뒤(아래) `sudo /workspace/nabiman/nabiman-update --rollback`을 해 봅니다(직전 폴더로 바꾸고, 재시작하고, 정상 확인까지 함).
+
+**그 뒤의 개발 빌드 배포.** `bin/nabiman-server`와 `static` 링크를 바꾸는 대신:
+```sh
+sudo /workspace/nabiman/releases/current/packaging/nabiman-managed-setup --prefix /workspace/nabiman --from-dir PKG --name dev-<커밋>
+supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman
+```
+화면만 바꾼 배포도 같은 방법입니다(실행 파일·`packaging/`·`verify-release.py`·`nabiman-recovery`는 직전 폴더에서 복사하고 `static/`만 바꾼 폴더를 `--from-dir`로). 되돌리려면 `sudo /workspace/nabiman/nabiman-update --rollback`(재시작과 정상 확인까지 함). 화면에는 개발 빌드가 알리는 버전(`Cargo.toml`의 버전)과 최신 릴리스가 같으면 "최신"과 "개발 빌드" 표시만, 더 새로운 릴리스가 있으면 "지금 업데이트"가 나오고, 누르면 릴리스가 `releases/vX.Y.Z/`로 설치되어 개발 빌드를 대신합니다(개발 빌드는 `previous`로 남음). `releases/`에는 `KEEP`(기본 3)개와 current·previous만 남으므로, 하루에 여러 번 배포해도 쌓이지 않습니다. 더 남기려면 `update.conf`에 `KEEP=10`.
+
+**옮긴 것을 되돌리기.** 시작 스크립트를 되돌리고 재시작하면 전과 똑같습니다(`bin/nabiman-server`와 `static` 링크는 그대로 있으므로):
+```sh
+sudo cp -a /workspace/nabiman/bin/start-nabiman.sh.pre-managed /workspace/nabiman/bin/start-nabiman.sh
+supervisorctl -c /workspace/etc/supervisor/supervisord.conf restart nabiman
+```
+화면은 다시 "개발 서버: 직접 배포"가 됩니다. `releases/`, `update.conf`, `release.pub`, `update-state/`, `current`, `nabiman-update`, `nabiman-start.sh`는 남겨도 해가 없고, 지우려면 그것들만 지웁니다. 데이터는 이 과정에서 바뀌지 않으므로 1번의 스냅숏은 만일을 위한 것입니다.
 
 ## 개발 서버의 지난 배포 정리
 

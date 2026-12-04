@@ -1,0 +1,45 @@
+#!/bin/sh
+# Starts the NabiMan release that PREFIX/releases/current points at (an install
+# without systemd: docs/release/README.md, "systemd 없이"). nabiman-managed-setup
+# writes a copy as PREFIX/nabiman-start.sh; put your own settings here.
+#
+#   nabiman-start.sh            run the server in the foreground (supervisor, s6, runit:
+#                               they restart it; RESTART_CMD is their restart command)
+#   nabiman-start.sh --loop     no process manager (a plain container): start the server
+#                               again whenever it stops; stops on TERM
+#   nabiman-start.sh --restart  with --loop: stop the running server and wait until it
+#                               is gone (the loop starts the current version). This is
+#                               RESTART_CMD in update.conf then.
+PREFIX=/opt/nabiman
+export NABIMAN_UPDATE_CONF="$PREFIX/update.conf"
+export NABIMAN_STATIC="$PREFIX/releases/current/static"
+export NABIMAN_DATA_DIR="$PREFIX/data"
+export NABIMAN_PORT=8080
+# export NABIMAN_LISTEN=0.0.0.0          # plain HTTP beyond this machine: put a TLS proxy in front
+# First start only (12+ characters); read it from a secret, do not write it here:
+# export NABIMAN_PASSWORD="$(cat /run/secrets/nabiman-password)"
+
+SERVER="$PREFIX/releases/current/nabiman-server"
+PIDFILE="$PREFIX/update-state/server.pid"
+case "${1:-}" in
+    "") exec "$SERVER" ;;
+    --restart)
+        pid=$(cat "$PIDFILE" 2>/dev/null) || exit 1
+        kill "$pid" 2>/dev/null || exit 1
+        n=0
+        while kill -0 "$pid" 2>/dev/null; do
+            n=$((n + 1)); [ "$n" -le 150 ] || { kill -9 "$pid" 2>/dev/null; break; }
+            sleep 0.2
+        done ;;
+    --loop)
+        pid=""
+        trap 'trap - TERM INT; [ -n "$pid" ] && kill "$pid" 2>/dev/null; wait; exit 0' TERM INT
+        while :; do
+            "$SERVER" &
+            pid=$!
+            echo "$pid" > "$PIDFILE"
+            wait "$pid"
+            sleep 1
+        done ;;
+    *) echo "usage: $0 [--loop | --restart]" >&2; exit 2 ;;
+esac

@@ -223,6 +223,7 @@ fn commands_run_bounded_and_report_what_happened() {
         steps: vec![Step { program: program.into(), args: args.iter().map(|a| a.to_string()).collect() }],
         deadline: Duration::from_millis(ms),
         tail: false,
+        detach: None,
     };
     let started = std::time::Instant::now();
     assert_eq!(system_ops::execute(&plan("/bin/sleep", &["30"], 300)).state, State::UnknownResult);

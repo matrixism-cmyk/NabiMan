@@ -221,8 +221,9 @@ MEC 메뉴의 "서버실 랙" 화면입니다. 두 설정이 모두 없으면 �
 | `update_repo` | `NABIMAN_UPDATE_REPO` | `matrixism-cmyk/NabiMan` | 릴리스를 받는 GitHub 저장소(`소유자/이름`) |
 | `update_snapshot_keep` | `NABIMAN_UPDATE_SNAPSHOT_KEEP` | `2` | 업데이트 직전에 만드는 데이터 스냅숏을 몇 개 남길지. `0`이면 만들지 않습니다. `nabiman-update`가 `/etc/nabiman/nabiman.env`에서 읽습니다(서버 프로그램은 쓰지 않음) |
 | `update_public_key_file` | `NABIMAN_UPDATE_PUBLIC_KEY_FILE` | 없음 | 릴리스 색인의 서명을 확인할 minisign 공개 키 파일. 시험용입니다. 없으면 `/etc/nabiman/release.pub`(install.sh가 설치), 그 파일도 없고 패키지 설치가 아니면 프로그램에 들어 있는 키를 씁니다. 패키지(`nabiman-update`)의 서명 확인에는 영향을 주지 않습니다 |
-| `update_install_mode` | `NABIMAN_UPDATE_INSTALL_MODE` | 자동 판별 | 설치 형태를 `packaged`·`source`·`dev` 중 하나로 고정합니다. 시험용입니다 |
-| `update_state_dir` | `NABIMAN_UPDATE_STATE_DIR` | `/var/lib/nabiman-update` | `nabiman-update`가 진행 상태(`state.json`)와 기록(`history.jsonl`)을 쓰는 곳. 서버는 읽기만 합니다. 시험용입니다 |
+| `update_install_mode` | `NABIMAN_UPDATE_INSTALL_MODE` | 자동 판별 | 설치 형태를 `packaged`·`managed`·`source`·`dev` 중 하나로 고정합니다. 시험용입니다 |
+| `update_state_dir` | `NABIMAN_UPDATE_STATE_DIR` | `/var/lib/nabiman-update`(`update_conf`가 있으면 그 파일의 `STATE_DIR`) | `nabiman-update`가 진행 상태(`state.json`)와 기록(`history.jsonl`)을 쓰는 곳. 서버는 읽기만 합니다. 시험용입니다 |
+| `update_conf` | `NABIMAN_UPDATE_CONF` | 없음 | systemd 없는 설치(컨테이너·supervisor)의 배치 파일(`update.conf`)의 절대 경로. `nabiman-managed-setup`이 만들고, 시작 스크립트가 환경 변수로 넘깁니다. 이 파일이 버전 폴더(`LIB_DIR`)·진행 기록(`STATE_DIR`)·서명 키(`CONFIG_DIR/release.pub`)의 위치를 정하고, `nabiman-update --conf`가 같은 파일에서 재시작 명령(`RESTART_CMD`)을 읽습니다. root 또는 나비맨을 실행하는 계정의 파일이어야 하고 다른 계정이 쓸 수 있으면 거부합니다. 지정했는데 읽을 수 없으면 업데이트 설정 오류로 표시합니다. 키와 동작은 [systemd 없이](../release/README.md#systemd-없이컨테이너supervisor) |
 
 자동 업데이트(`update_auto`)와 채널(`update_channel`)은 아직 없습니다. 업데이트는 최고관리자가 화면에서 누르거나 서버에서 `nabiman-update`를 실행할 때만 설치됩니다.
 
