@@ -13,8 +13,13 @@ const { chromium } = require('playwright');
         const login = await context.request.post(fixture.base + '/api/auth/login', {
           data: { username: 'admin', password: fixture.adminPassword },
         });
-        const session = (await login.json()).data;
-        if (!session?.token || !session.refresh_token) throw new Error('Fixture login failed');
+        // DIAG (temporary): what the server really answered when this is not a session.
+        const loginText = await login.text();
+        let session;
+        try { session = JSON.parse(loginText).data; } catch { session = null; }
+        if (!session?.token || !session.refresh_token) {
+          throw new Error(`Fixture login failed in ${mode}: HTTP ${login.status()} headers ${JSON.stringify(login.headers())} body ${JSON.stringify(loginText.slice(0, 400))}`);
+        }
         const page = await context.newPage();
         page.setDefaultTimeout(15000);
         await page.addInitScript(({ token, refresh_token }) => {

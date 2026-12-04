@@ -42,7 +42,10 @@ def browser_smoke(script,payload):
         try:browser.communicate(timeout=5)
         except subprocess.TimeoutExpired:os.killpg(browser.pid,signal.SIGKILL);browser.communicate(timeout=5)
         raise AssertionError('Own helper browser fixture timed out')
-    assert browser.returncode==0,stderr[-2000:]
+    if browser.returncode!=0:
+        try:tail=(directory/'api.log').read_text()[-6000:]
+        except Exception as error:tail=repr(error)
+        raise AssertionError(stderr[-2000:]+'\n--- api.log tail ---\n'+tail)
     return json.loads(stdout)
 def command(actor='fixture-actor',action='restart',target=None):
     return {'version':1,'request_id':str(uuid.uuid4()),'actor_id':actor,'expires_at':int(time.time())+3,'operation':{'kind':'execute','unit':target or unit,'action':action}}
