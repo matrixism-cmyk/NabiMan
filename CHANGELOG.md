@@ -5,9 +5,10 @@
 
 - 버전은 `MAJOR.MINOR.PATCH`입니다. 호환되지 않는 API·설정·저장 형식 변경은 MAJOR,
   호환되는 기능 추가는 MINOR, 버그 수정만 있으면 PATCH를 올립니다.
-- 배포는 `vX.Y.Z` 태그로 합니다. 태그를 올리면 `.github/workflows/release.yml`이
-  테스트·빌드 후 `nabiman-linux-x86_64.tar.gz`·`nabiman-linux-aarch64.tar.gz`(체크섬·SBOM·라이선스 목록 포함)를
-  만들고 minisign으로 서명해 릴리스에 붙입니다. 절차는 [docs/release/README.md](docs/release/README.md).
+- 배포는 `vX.Y.Z` 태그로 합니다. 태그를 올리면 `.github/workflows/release.yml`이 그 커밋으로 CI가 이미
+  빌드·시험한 `nabiman-linux-x86_64.tar.gz`·`nabiman-linux-aarch64.tar.gz`(체크섬·SBOM·라이선스 목록 포함)를
+  다시 확인하고 minisign으로 서명해 릴리스에 붙입니다(CI 패키지가 없으면 그 자리에서 테스트·빌드합니다).
+  절차는 [docs/release/README.md](docs/release/README.md).
 - 태그 전에 `backend/Cargo.toml`과 `frontend/package.json`의 `version`을 같은 값으로 올리고,
   아래 `Unreleased` 항목을 그 버전 제목(`## [X.Y.Z] - 날짜`)으로 옮깁니다. 그 항목이 릴리스 노트가 됩니다
   (`scripts/release-notes.py vX.Y.Z`). 태그와 버전이 다르거나 그 항목이 없으면 릴리스는 시작하자마자 실패합니다.
