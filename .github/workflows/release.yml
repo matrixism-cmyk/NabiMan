@@ -74,7 +74,7 @@ jobs:
       # build:   no such run (a docs-only commit skips CI), it was cancelled, or
       #          its packages expired. A run that is still going is waited for
       #          (40 minutes at most), and so is one that has not appeared yet
-      #          (90 seconds: a tag pushed together with its commit).
+      #          (45 seconds: a tag pushed together with its commit).
       # A CI run that FAILED for this commit stops the release here: fix or
       # re-run CI, then re-run this workflow.
       - name: Promote the CI packages, or build?
@@ -88,7 +88,7 @@ jobs:
             echo "Rehearsing the full build path (asked for)." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          answer=$(python3 scripts/ci-run-for-commit.py --sha "$GITHUB_SHA" --settle 90 --wait 2400 --interval 20)
+          answer=$(python3 scripts/ci-run-for-commit.py --sha "$GITHUB_SHA" --settle 45 --wait 2400 --interval 20)
           echo "$answer"
           field() { python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get(sys.argv[2]) or "")' "$answer" "$1"; }
           decision=$(field decision)
