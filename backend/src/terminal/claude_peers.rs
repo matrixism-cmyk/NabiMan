@@ -152,6 +152,10 @@ pub(crate) fn forget() {
 
 /// The Claude sessions in each tmux session, by tmux name.
 pub(crate) fn look() -> Arc<HashMap<String, Seen>> {
+    // The Claude module off: nothing is scanned, and no session shows an address or an arrow.
+    if !crate::modules::is_on("claude") {
+        return Arc::default();
+    }
     let mut cache = CACHE.lock_safe();
     if let Some((at, seen)) = cache.as_ref() {
         if at.elapsed() < FRESH {

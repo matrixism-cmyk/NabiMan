@@ -83,7 +83,7 @@ fn branding_in(get: Lookup) -> Branding {
         product_name: text_in(get, "NABIMAN_PRODUCT_NAME").unwrap_or_else(|| "NabiMan".into()),
         feedback_widget: feedback_in(get),
         noc_contact: text_in(get, "NABIMAN_NOC_CONTACT"),
-        rack: crate::rack::enabled_in(get),
+        rack: crate::rack::enabled_in(get) && crate::modules::is_on("rack"),
     }
 }
 
@@ -112,6 +112,8 @@ mod tests {
         let b = branding_in(&with(&[]));
         assert_eq!((b.product_name.as_str(), b.feedback_widget, b.noc_contact, b.rack), ("NabiMan", None, None, false));
         assert!(branding_in(&with(&[("NABIMAN_RACK_LAYOUT_FILE", "/x.json")])).rack);
+        let _off = crate::modules::off_for_test(&["rack"]);
+        assert!(!branding_in(&with(&[("NABIMAN_RACK_LAYOUT_FILE", "/x.json")])).rack, "configured, but the module is off");
         assert_eq!(csp_sources(None), (None, None));
     }
 

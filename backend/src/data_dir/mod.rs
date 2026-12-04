@@ -24,10 +24,12 @@ pub fn prepare() -> std::io::Result<Prepared> {
 
 impl Prepared {
     /// After the MEC database opened (a server refused there leaves nothing behind):
-    /// what a brand-new data directory starts with.
-    pub fn seed_defaults(&self) {
+    /// what a brand-new data directory starts with, and the module states
+    /// (read here, before anything that follows them starts).
+    pub fn seed_defaults(&self) -> std::io::Result<()> {
         if let Some(note) = crate::backup::seed_default_schedule(&nabiman_server::data_dir(), self.fresh) {
             log_info!("backup", note);
         }
+        crate::modules::boot::load(self.fresh)
     }
 }

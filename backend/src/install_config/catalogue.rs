@@ -17,6 +17,7 @@ pub(crate) const KNOWN: &[&str] = &[
     // Sign-in and the web
     "NABIMAN_PASSWORD",
     "NABIMAN_API_TOKENS_DISABLED",
+    "NABIMAN_MODULES_OFF",
     "NABIMAN_CORS_ORIGINS",
     "NABIMAN_PUBLIC_ORIGIN",
     "NABIMAN_TRUSTED_PROXIES",

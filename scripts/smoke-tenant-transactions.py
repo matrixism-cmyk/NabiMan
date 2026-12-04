@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory(prefix='nabiman-tenant-transaction-') as tempor
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     env = {k: v for k, v in os.environ.items() if not k.startswith('NABIMAN_')}
+    __import__('module_fixture').all_on(directory / 'auth')  # MEC is set up on this fixture; a fresh install starts with it off
     env.update(NABIMAN_PORT=str(port), NABIMAN_DATA_DIR=str(directory / 'auth'),
                NABIMAN_MEC_DB=str(directory / 'mec.db'), NABIMAN_MEC_MODE='mock',
                NABIMAN_STATIC=str(ROOT / 'frontend/build'),

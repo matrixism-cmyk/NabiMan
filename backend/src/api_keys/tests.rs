@@ -168,3 +168,14 @@ fn duplicate_ids_and_symlink_storage_rejected() {
     assert!(Store::open(dir.join("link")).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
+#[test]
+fn no_key_signs_in_while_the_public_api_module_is_off() {
+    let (dir, store, users, raw) = fixture();
+    assert!(authenticate(&raw, &store, &users, "GET", "/api/server/status").is_ok());
+    {
+        let _off = crate::modules::off_for_test(&["public-api"]);
+        assert!(matches!(authenticate(&raw, &store, &users, "GET", "/api/server/status"), Err(Rejection::Invalid)));
+    }
+    assert!(authenticate(&raw, &store, &users, "GET", "/api/server/status").is_ok(), "the key was kept");
+    std::fs::remove_dir_all(dir).unwrap();
+}

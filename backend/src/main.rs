@@ -46,6 +46,7 @@ mod member_servers;
 mod membership;
 mod mfa_policy;
 mod models;
+mod modules;
 mod network;
 mod notifications;
 mod oauth;
@@ -212,7 +213,7 @@ async fn serve() -> std::io::Result<()> {
     // Validate durable storage before starting background collectors or auth writes.
     let owned_mec_db = mec::db::open_owned(mec::db::default_path())?;
     let mec_db = owned_mec_db.handle.clone();
-    storage.seed_defaults();
+    storage.seed_defaults()?;
     let listen = install_config::listen::at_startup()?;
     run_mode::at_startup()?;
     let static_dir = std::env::var("NABIMAN_STATIC").unwrap_or_else(|_| "./static".to_string());
@@ -268,7 +269,7 @@ async fn serve() -> std::io::Result<()> {
         forwarding: Some(audit_forwarding.clone()),
     });
 
-    let mec_services = mec::services::bootstrap::bootstrap(mec_mode).await;
+    let mec_services = modules::boot::mec_services(mec_mode).await;
     let mec_state = web::Data::new(
         mec::MecState::new(mec_db, mec_services).with_channels(channel_store.clone()),
     );
@@ -304,6 +305,8 @@ async fn serve() -> std::io::Result<()> {
                 mec_state.audit.clone(),
                 mec_view_throttle.clone(),
             ))
+            // Inside sign-in (401 first), outside MEC's audit and rate limit: 404 for a module that is off.
+            .wrap(actix_web::middleware::from_fn(modules::gate))
             .wrap(security_headers::SecurityHeaders)
             .wrap(login_limiter.clone())
             .wrap(AuthCheck::new(

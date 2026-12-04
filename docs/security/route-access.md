@@ -32,9 +32,9 @@ NabiMan 의 API 는 허용 목록 방식입니다. 등록된 모든 경로가 �
 
 ## 요약
 
-- 등록된 API 경로: 355개
-- 공개 35 · 관리자 전용 106 · 조회 52 · 운영 156 · 계정 6
-- 원격 회원이 닿는 경로: 64개 (메서드 지정 25 · 본인 것만 18 · 서버 규칙 21)
+- 등록된 API 경로: 358개
+- 공개 35 · 관리자 전용 107 · 조회 53 · 운영 156 · 계정 7
+- 원격 회원이 닿는 경로: 66개 (메서드 지정 27 · 본인 것만 18 · 서버 규칙 21)
 
 ## 검토가 필요해 보이는 권한 (바꾸지 않고 그대로 옮김)
 
@@ -52,360 +52,366 @@ NabiMan 의 API 는 허용 목록 방식입니다. 등록된 모든 경로가 �
 
 ## 경로 표
 
-| 경로 | 등급 | 운영자 | 조회자 | 원격 회원 | 비고 |
-|---|---|---|---|---|---|
-| `/api/accounts` | 조회 | GET | GET | — |  |
-| `/api/accounts/options` | 조회 | GET | GET | — |  |
-| `/api/accounts/password` | 조회 | GET | GET | — |  |
-| `/api/alerts/rules` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/alerts/rules/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/apikeys` | 관리자 전용 | — | — | — |  |
-| `/api/apikeys/{id}` | 관리자 전용 | — | — | — |  |
-| `/api/app-settings` | 운영 | 모든 메서드 | GET | GET |  |
-| `/api/audit` | 관리자 전용 | — | — | — |  |
-| `/api/audit/clear` | 관리자 전용 | — | — | — |  |
-| `/api/audit/export` | 관리자 전용 | — | — | — |  |
-| `/api/audit/forwarding` | 관리자 전용 | — | — | — |  |
-| `/api/audit/forwarding/{id}/test` | 관리자 전용 | — | — | — |  |
-| `/api/audit/forwarding/{id}/{action}` | 관리자 전용 | — | — | — |  |
-| `/api/audit/health` | 관리자 전용 | — | — | — |  |
-| `/api/audit/verify` | 관리자 전용 | — | — | — |  |
-| `/api/auth/2fa/disable` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/2fa/recovery-codes` | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
-| `/api/auth/2fa/setup` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/2fa/status` | 운영 | 모든 메서드 | GET | — | GET 는 모든 계정 |
-| `/api/auth/2fa/verify` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/2fa/verify-setup` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/activity` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/change-password` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/ldap/config` | 조회 | GET | GET | — |  |
-| `/api/auth/ldap/login` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/ldap/provider` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/ldap/test` | 조회 | GET | GET | — |  |
-| `/api/auth/login` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/logout` | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
-| `/api/auth/oauth/authorize` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/oauth/callback` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/oauth/config` | 조회 | GET | GET | — |  |
-| `/api/auth/oauth/provider` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/passkeys` | 운영 | 모든 메서드 | GET | — | GET 는 모든 계정 |
-| `/api/auth/passkeys/delete` | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
-| `/api/auth/passkeys/login/begin` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/passkeys/login/finish` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/passkeys/register/begin` | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
-| `/api/auth/passkeys/register/finish` | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
-| `/api/auth/passkeys/rename` | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
-| `/api/auth/refresh` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/register` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/auth/sessions` | 조회 | GET | GET | — | GET 는 모든 계정 |
-| `/api/auth/sessions/revoke` | 조회 | GET | GET | — | POST 는 모든 계정 |
-| `/api/auth/sessions/revoke-all` | 조회 | GET | GET | — | POST 는 모든 계정 |
-| `/api/auth/sessions/revoke-others` | 조회 | GET | GET | — | POST 는 모든 계정 |
-| `/api/backup` | 관리자 전용 | — | — | — |  |
-| `/api/backup/create` | 관리자 전용 | — | — | — |  |
-| `/api/backup/create-compressed` | 관리자 전용 | — | — | — |  |
-| `/api/backup/create-encrypted` | 관리자 전용 | — | — | — |  |
-| `/api/backup/delete` | 관리자 전용 | — | — | — |  |
-| `/api/backup/restore` | 관리자 전용 | — | — | — |  |
-| `/api/backup/restore-encrypted` | 관리자 전용 | — | — | — |  |
-| `/api/backup/schedules` | 관리자 전용 | — | — | — |  |
-| `/api/backup/schedules/{id}` | 관리자 전용 | — | — | — |  |
-| `/api/backup/schedules/{id}/run` | 관리자 전용 | — | — | — |  |
-| `/api/branding` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/config/services` | 조회 | GET | GET | — |  |
-| `/api/config/{service_id}` | 관리자 전용 | — | — | — |  |
-| `/api/config/{service_id}/diff` | 관리자 전용 | — | — | — |  |
-| `/api/config/{service_id}/restart` | 관리자 전용 | — | — | — |  |
-| `/api/config/{service_id}/rollback` | 관리자 전용 | — | — | — |  |
-| `/api/config/{service_id}/validate` | 관리자 전용 | — | — | — |  |
-| `/api/config/{service_id}/versions` | 관리자 전용 | — | — | — |  |
-| `/api/containers` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/available` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/images` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/images/remove` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/logs` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/remove` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/restart` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/start` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/containers/stop` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/cron` | 조회 | GET | GET | — |  |
-| `/api/cron/add` | 조회 | GET | GET | — |  |
-| `/api/cron/delete` | 조회 | GET | GET | — |  |
-| `/api/cron/snapshot` | 조회 | GET | GET | — |  |
-| `/api/cron/update` | 조회 | GET | GET | — |  |
-| `/api/cshare/{token}` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/cshare/{token}/dictation` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/cshare/{token}/ws` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/database/available` | 조회 | GET | GET | — |  |
-| `/api/database/backup` | 조회 | GET | GET | — |  |
-| `/api/database/backups` | 조회 | GET | GET | — |  |
-| `/api/database/query` | 조회 | GET | GET | — |  |
-| `/api/database/restore` | 조회 | GET | GET | — |  |
-| `/api/database/status` | 조회 | GET | GET | — |  |
-| `/api/diagnostics/nslookup` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/diagnostics/ping` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/diagnostics/port-check` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/diagnostics/runtime` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/diagnostics/support-report` | 관리자 전용 | — | — | — |  |
-| `/api/diagnostics/traceroute` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/disks/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/dns/available` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/dns/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/files/browse` | 관리자 전용 | — | — | — |  |
-| `/api/files/chmod` | 관리자 전용 | — | — | — |  |
-| `/api/files/delete` | 관리자 전용 | — | — | — |  |
-| `/api/files/download` | 관리자 전용 | — | — | — |  |
-| `/api/files/mkdir` | 관리자 전용 | — | — | — |  |
-| `/api/files/read` | 관리자 전용 | — | — | — |  |
-| `/api/files/upload` | 관리자 전용 | — | — | — |  |
-| `/api/files/write` | 관리자 전용 | — | — | — |  |
-| `/api/firewall/add` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/firewall/delete` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/firewall/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ipblock/ban` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ipblock/banned` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ipblock/log` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ipblock/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ipblock/unban` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/license` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/license/activate` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/license/features` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/logs` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/logs/units` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mail/available` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mail/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/audit/logs` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/audit/logs/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/dashboard/activity` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/dashboard/live` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/dashboard/live/stream` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/dashboard/summary` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/docs/downloads/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/docs/generate` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/docs/generated` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/docs/templates` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/firewall/nat-rules` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/firewall/nat-rules/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/firewall/public-ips` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/firewall/security-policies` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/firewall/sync` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/gpu/allocations` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/gpu/overview` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/gpu/usage` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/health/summary` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/jobs` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/jobs/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/jobs/{id}/recovery` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/jobs/{id}/stream` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/network/ingresses` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/network/ingresses/{namespace}/{name}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/network/lb-pools` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/network/services` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/cordon` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/gpu-mode` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/labels` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/pods` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/taints` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/nodes/{name}/uncordon` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/settings/snapshot` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/storage/harbor/projects` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/storage/harbor/projects/{project}/images` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/storage/overview` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/storage/pvcs` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/discover` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/access-delegation` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/delegated-access-context` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/delete-preflight` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/guide.docx` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/guide.txt` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/import` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/managed-memberships` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/managed-memberships/{operation_id}/revoke` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/members` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/members/{binding_id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/members/{user_id}/access-plan` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/membership-operations` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/membership-operations/{operation_id}/associate` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/membership-operations/{operation_id}/reconcile` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/pending-managed-grants` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/quota-usage` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/resources` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/scoped-managed-memberships` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/tenants/{id}/starter-kit` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/users` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/users/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/mec/v1/users/{id}/reset-password` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/network/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/channels` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/channels/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/history` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/templates` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/templates/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/notifications/test` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/openapi.json` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/orchestration/guide` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/packages/install` | 조회 | GET | GET | — |  |
-| `/api/packages/installed` | 조회 | GET | GET | — |  |
-| `/api/packages/remove` | 조회 | GET | GET | — |  |
-| `/api/packages/search` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/preview/office` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/processes` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/processes/inspect/{pid}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/processes/kill` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/processes/options` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/rack/layout` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/rack/layout/moves` | 관리자 전용 | — | — | — |  |
-| `/api/rack/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/remote-servers` | 조회 | GET | GET | GET, POST |  |
-| `/api/remote-servers/check-all` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/facts` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/ssh-ca` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/ssh-key` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/ssh-key/generate` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/{id}` | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
-| `/api/remote-servers/{id}/attacks` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/{id}/check` | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
-| `/api/remote-servers/{id}/deploy-key` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/{id}/detect` | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
-| `/api/remote-servers/{id}/exec` | 조회 | GET | GET | — |  |
-| `/api/remote-servers/{id}/host-key` | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
-| `/api/remote-servers/{id}/host-trust` | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
-| `/api/remote-servers/{id}/test-key` | 조회 | GET | GET | — |  |
-| `/api/remote/console` | 운영 | 모든 메서드 | GET | GET |  |
-| `/api/remote/console-creds` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/remote/consoles` | 운영 | 모든 메서드 | GET | GET, POST |  |
-| `/api/remote/consoles/{id}` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/consoles/{key}/access` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/consoles/{key}/shares` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/consoles/{key}/shares/{token}` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/consoles/{target}/drive` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/consoles/{target}/drive/{name}` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
-| `/api/remote/rdp` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/remote/serial` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/scope-settings/{kind}/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/scope-settings/{kind}/{id}/history` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/server/history` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/server/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/services` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/services/action` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/services/operations/{id}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/sessions` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/sessions/kill` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/sessions/last` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/share/{token}` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/auth` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/dictation` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/attrs` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/checksum` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/delete` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/download` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/download-folder` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/link` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/list` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/mkdir` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/rename` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/stream` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/upload` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/upload-abort` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/upload-finish` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/upload-part` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/files/usage` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/share/{token}/ws` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/api/ssl/certificates` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ssl/issue` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ssl/renew` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/ssl/renew/{domain}` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/swap/status` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/system/update` | 관리자 전용 | — | — | — |  |
-| `/api/system/update/apply` | 관리자 전용 | — | — | — |  |
-| `/api/system/update/check` | 관리자 전용 | — | — | — |  |
-| `/api/system/update/history` | 관리자 전용 | — | — | — |  |
-| `/api/system/update/rollback` | 관리자 전용 | — | — | — |  |
-| `/api/terminal` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/claude-events` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude-lead` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude-remote` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/chats` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/chats/{id}` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/chats/{id}/ask` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/chats/{id}/stop` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/settings` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/speak` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/claude/test` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/copies` | 관리자 전용 | — | — | GET, POST |  |
-| `/api/terminal/copies/{job}/cancel` | 관리자 전용 | — | — | POST |  |
-| `/api/terminal/dictation` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/dictation/settings` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/dictation/speak` | 관리자 전용 | — | — | POST |  |
-| `/api/terminal/dictation/test` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/dictation/voiceprint` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/files/{id}/share-link` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/paste-file` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/recording/settings` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/recordings` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/recordings/{sid}` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/serial` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/session-order` | 관리자 전용 | — | — | GET, PUT |  |
-| `/api/terminal/sessions` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/sessions/{id}` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/claude` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/close` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/cwd` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/keepalive` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/name` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/scrollback` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/serial` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/settings` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/share` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/sessions/{id}/share-link` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/status` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/sessions/{id}/timeout` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
-| `/api/terminal/settings` | 관리자 전용 | — | — | GET, PUT |  |
-| `/api/terminal/sftp/columns` | 관리자 전용 | — | — | GET, PUT |  |
-| `/api/terminal/sftp/{id}/attrs` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/checksum` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/delete` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/download` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/download-folder` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/link` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/list` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/mkdir` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/rename` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/stream` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/upload` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/upload-abort` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/upload-finish` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/upload-part` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/sftp/{id}/usage` | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
-| `/api/terminal/share-links` | 관리자 전용 | — | — | GET |  |
-| `/api/terminal/share-links/{token}` | 관리자 전용 | — | — | DELETE |  |
-| `/api/terminal/start-options` | 관리자 전용 | — | — | — |  |
-| `/api/terminal/tickets` | 관리자 전용 | — | — | POST |  |
-| `/api/terminal/topology` | 관리자 전용 | — | — | — |  |
-| `/api/traffic/current` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/traffic/summary` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/updates/check` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/updates/upgrade` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/updates/upgrade-package` | 운영 | 모든 메서드 | GET | — |  |
-| `/api/usage` | 관리자 전용 | — | — | — |  |
-| `/api/users` | 조회 | GET | GET | — |  |
-| `/api/users/me` | 조회 | GET | GET | GET |  |
-| `/api/users/memberships` | 조회 | GET | GET | — |  |
-| `/api/users/my-address` | 조회 | GET | GET | — |  |
-| `/api/users/{id}` | 조회 | GET | GET | — |  |
-| `/api/users/{id}/external-identities/rancher` | 조회 | GET | GET | — |  |
-| `/api/users/{id}/overview` | 조회 | GET | GET | — |  |
-| `/api/users/{id}/review` | 조회 | GET | GET | — |  |
-| `/api/users/{id}/share-links/revoke` | 조회 | GET | GET | — |  |
-| `/api/users/{id}/sign-out` | 조회 | GET | GET | — |  |
-| `/api/vhost` | 조회 | GET | GET | — |  |
-| `/api/vhost/config` | 관리자 전용 | — | — | — |  |
-| `/api/vhost/config/{domain}` | 관리자 전용 | — | — | — |  |
-| `/api/vhost/delete` | 조회 | GET | GET | — |  |
-| `/healthz` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
-| `/metrics` | 관리자 전용 | — | — | — |  |
-| `/readyz` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+모듈 열: 그 경로가 속한 모듈(`backend/src/modules/registry.rs`). 모듈이 꺼져 있으면 누구에게나
+404 `MODULE_DISABLED` 로 답합니다(로그인하지 않은 호출은 그 전에 401). `코어` 는 끌 수 없습니다.
+
+| 경로 | 모듈 | 등급 | 운영자 | 조회자 | 원격 회원 | 비고 |
+|---|---|---|---|---|---|---|
+| `/api/accounts` | `host` | 조회 | GET | GET | — |  |
+| `/api/accounts/options` | `host` | 조회 | GET | GET | — |  |
+| `/api/accounts/password` | `host` | 조회 | GET | GET | — |  |
+| `/api/alerts/rules` | `alerts` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/alerts/rules/{id}` | `alerts` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/apikeys` | `public-api` | 관리자 전용 | — | — | — |  |
+| `/api/apikeys/{id}` | `public-api` | 관리자 전용 | — | — | — |  |
+| `/api/app-settings` | 코어 | 운영 | 모든 메서드 | GET | GET |  |
+| `/api/audit` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/clear` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/export` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/forwarding` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/forwarding/{id}/test` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/forwarding/{id}/{action}` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/health` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/audit/verify` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/auth/2fa/disable` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/2fa/recovery-codes` | 코어 | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
+| `/api/auth/2fa/setup` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/2fa/status` | 코어 | 운영 | 모든 메서드 | GET | — | GET 는 모든 계정 |
+| `/api/auth/2fa/verify` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/2fa/verify-setup` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/activity` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/change-password` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/ldap/config` | 코어 | 조회 | GET | GET | — |  |
+| `/api/auth/ldap/login` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/ldap/provider` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/ldap/test` | 코어 | 조회 | GET | GET | — |  |
+| `/api/auth/login` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/logout` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | POST |  |
+| `/api/auth/oauth/authorize` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/oauth/callback` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/oauth/config` | 코어 | 조회 | GET | GET | — |  |
+| `/api/auth/oauth/provider` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/passkeys` | 코어 | 운영 | 모든 메서드 | GET | — | GET 는 모든 계정 |
+| `/api/auth/passkeys/delete` | 코어 | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
+| `/api/auth/passkeys/login/begin` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/passkeys/login/finish` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/passkeys/register/begin` | 코어 | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
+| `/api/auth/passkeys/register/finish` | 코어 | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
+| `/api/auth/passkeys/rename` | 코어 | 운영 | 모든 메서드 | GET | — | POST 는 모든 계정 |
+| `/api/auth/refresh` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/register` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/auth/sessions` | 코어 | 조회 | GET | GET | — | GET 는 모든 계정 |
+| `/api/auth/sessions/revoke` | 코어 | 조회 | GET | GET | — | POST 는 모든 계정 |
+| `/api/auth/sessions/revoke-all` | 코어 | 조회 | GET | GET | — | POST 는 모든 계정 |
+| `/api/auth/sessions/revoke-others` | 코어 | 조회 | GET | GET | — | POST 는 모든 계정 |
+| `/api/backup` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/create` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/create-compressed` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/create-encrypted` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/delete` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/restore` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/restore-encrypted` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/schedules` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/schedules/{id}` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/backup/schedules/{id}/run` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/branding` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/config/services` | `host` | 조회 | GET | GET | — |  |
+| `/api/config/{service_id}` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/config/{service_id}/diff` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/config/{service_id}/restart` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/config/{service_id}/rollback` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/config/{service_id}/validate` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/config/{service_id}/versions` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/containers` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/available` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/images` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/images/remove` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/logs` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/remove` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/restart` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/start` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/containers/stop` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/cron` | `host` | 조회 | GET | GET | — |  |
+| `/api/cron/add` | `host` | 조회 | GET | GET | — |  |
+| `/api/cron/delete` | `host` | 조회 | GET | GET | — |  |
+| `/api/cron/snapshot` | `host` | 조회 | GET | GET | — |  |
+| `/api/cron/update` | `host` | 조회 | GET | GET | — |  |
+| `/api/cshare/{token}` | `console` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/cshare/{token}/dictation` | `voice` + `console` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/cshare/{token}/ws` | `console` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/database/available` | `host` | 조회 | GET | GET | — |  |
+| `/api/database/backup` | `host` | 조회 | GET | GET | — |  |
+| `/api/database/backups` | `host` | 조회 | GET | GET | — |  |
+| `/api/database/query` | `host` | 조회 | GET | GET | — |  |
+| `/api/database/restore` | `host` | 조회 | GET | GET | — |  |
+| `/api/database/status` | `host` | 조회 | GET | GET | — |  |
+| `/api/diagnostics/nslookup` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/diagnostics/ping` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/diagnostics/port-check` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/diagnostics/runtime` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/diagnostics/support-report` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/diagnostics/traceroute` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/disks/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/dns/available` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/dns/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/files/browse` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/chmod` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/delete` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/download` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/mkdir` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/read` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/upload` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/files/write` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/firewall/add` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/firewall/delete` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/firewall/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ipblock/ban` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ipblock/banned` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ipblock/log` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ipblock/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ipblock/unban` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/license` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/license/activate` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/license/features` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/logs` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/logs/units` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mail/available` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mail/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/audit/logs` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/audit/logs/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/dashboard/activity` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/dashboard/live` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/dashboard/live/stream` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/dashboard/summary` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/docs/downloads/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/docs/generate` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/docs/generated` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/docs/templates` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/firewall/nat-rules` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/firewall/nat-rules/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/firewall/public-ips` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/firewall/security-policies` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/firewall/sync` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/gpu/allocations` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/gpu/overview` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/gpu/usage` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/health/summary` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/jobs` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/jobs/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/jobs/{id}/recovery` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/jobs/{id}/stream` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/network/ingresses` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/network/ingresses/{namespace}/{name}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/network/lb-pools` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/network/services` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/cordon` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/gpu-mode` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/labels` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/pods` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/taints` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/nodes/{name}/uncordon` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/settings/snapshot` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/storage/harbor/projects` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/storage/harbor/projects/{project}/images` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/storage/overview` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/storage/pvcs` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/discover` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/access-delegation` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/delegated-access-context` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/delete-preflight` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/guide.docx` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/guide.txt` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/import` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/managed-memberships` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/managed-memberships/{operation_id}/revoke` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/members` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/members/{binding_id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/members/{user_id}/access-plan` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/membership-operations` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/membership-operations/{operation_id}/associate` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/membership-operations/{operation_id}/reconcile` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/pending-managed-grants` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/quota-usage` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/resources` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/scoped-managed-memberships` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/tenants/{id}/starter-kit` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/users` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/users/{id}` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/mec/v1/users/{id}/reset-password` | `mec` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/modules` | 코어 | 조회 | GET | GET | GET |  |
+| `/api/modules/mine` | 코어 | 계정 | 모든 메서드 | 모든 메서드 | PUT |  |
+| `/api/modules/{id}` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/network/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/channels` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/channels/{id}` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/history` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/templates` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/templates/{id}` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/notifications/test` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/openapi.json` | `public-api` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/orchestration/guide` | `claude` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/packages/install` | `host` | 조회 | GET | GET | — |  |
+| `/api/packages/installed` | `host` | 조회 | GET | GET | — |  |
+| `/api/packages/remove` | `host` | 조회 | GET | GET | — |  |
+| `/api/packages/search` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/preview/office` | `preview` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/processes` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/processes/inspect/{pid}` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/processes/kill` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/processes/options` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/rack/layout` | `rack` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/rack/layout/moves` | `rack` | 관리자 전용 | — | — | — |  |
+| `/api/rack/status` | `rack` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/remote-servers` | 코어 | 조회 | GET | GET | GET, POST |  |
+| `/api/remote-servers/check-all` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/facts` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/ssh-ca` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/ssh-key` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/ssh-key/generate` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/{id}` | 코어 | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
+| `/api/remote-servers/{id}/attacks` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/{id}/check` | 코어 | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
+| `/api/remote-servers/{id}/deploy-key` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/{id}/detect` | 코어 | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
+| `/api/remote-servers/{id}/exec` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote-servers/{id}/host-key` | 코어 | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
+| `/api/remote-servers/{id}/host-trust` | 코어 | 조회 | GET | GET | 서버 규칙 (본인·배정 서버) |  |
+| `/api/remote-servers/{id}/test-key` | 코어 | 조회 | GET | GET | — |  |
+| `/api/remote/console` | `console` | 운영 | 모든 메서드 | GET | GET |  |
+| `/api/remote/console-creds` | `console` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/remote/consoles` | `console` | 운영 | 모든 메서드 | GET | GET, POST |  |
+| `/api/remote/consoles/{id}` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/consoles/{key}/access` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/consoles/{key}/shares` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/consoles/{key}/shares/{token}` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/consoles/{target}/drive` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/consoles/{target}/drive/{name}` | `console` | 운영 | 모든 메서드 | GET | 본인 것만 (처리기에서 확인) |  |
+| `/api/remote/rdp` | `console` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/remote/serial` | `serial` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/scope-settings/{kind}/{id}` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/scope-settings/{kind}/{id}/history` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/server/history` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/server/status` | 코어 | 운영 | 모든 메서드 | GET | — |  |
+| `/api/services` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/services/action` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/services/operations/{id}` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/sessions` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/sessions/kill` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/sessions/last` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/share/{token}` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/auth` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/dictation` | `voice` | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/attrs` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/checksum` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/delete` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/download` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/download-folder` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/link` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/list` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/mkdir` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/rename` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/stream` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/upload` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/upload-abort` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/upload-finish` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/upload-part` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/files/usage` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/share/{token}/ws` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/api/ssl/certificates` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ssl/issue` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ssl/renew` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/ssl/renew/{domain}` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/swap/status` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/system/update` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/system/update/apply` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/system/update/check` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/system/update/history` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/system/update/rollback` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/terminal` | 코어 | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/claude-events` | `claude` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude-lead` | `claude` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude-remote` | `claude` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/chats` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/chats/{id}` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/chats/{id}/ask` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/chats/{id}/stop` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/settings` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/speak` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/claude/test` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/copies` | 코어 | 관리자 전용 | — | — | GET, POST |  |
+| `/api/terminal/copies/{job}/cancel` | 코어 | 관리자 전용 | — | — | POST |  |
+| `/api/terminal/dictation` | `voice` | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/dictation/settings` | `voice` | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/dictation/speak` | `voice` | 관리자 전용 | — | — | POST |  |
+| `/api/terminal/dictation/test` | `voice` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/dictation/voiceprint` | `voice` | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/files/{id}/share-link` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/paste-file` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/terminal/recording/settings` | `recording` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/recordings` | `recording` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/recordings/{sid}` | `recording` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/serial` | `serial` | 관리자 전용 | — | — | — |  |
+| `/api/terminal/session-order` | 코어 | 관리자 전용 | — | — | GET, PUT |  |
+| `/api/terminal/sessions` | 코어 | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/sessions/{id}` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/claude` | `claude` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/close` | `claude` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/cwd` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/keepalive` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/name` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/scrollback` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/serial` | `serial` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/settings` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/share` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/terminal/sessions/{id}/share-link` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/status` | `claude` | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/sessions/{id}/timeout` | 코어 | 관리자 전용 | — | — | 본인 것만 (처리기에서 확인) |  |
+| `/api/terminal/settings` | 코어 | 관리자 전용 | — | — | GET, PUT |  |
+| `/api/terminal/sftp/columns` | 코어 | 관리자 전용 | — | — | GET, PUT |  |
+| `/api/terminal/sftp/{id}/attrs` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/checksum` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/delete` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/download` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/download-folder` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/link` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/list` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/mkdir` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/rename` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/stream` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/upload` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/upload-abort` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/upload-finish` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/upload-part` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/sftp/{id}/usage` | 코어 | 관리자 전용 | — | — | 서버 규칙 (본인·배정 서버) |  |
+| `/api/terminal/share-links` | 코어 | 관리자 전용 | — | — | GET |  |
+| `/api/terminal/share-links/{token}` | 코어 | 관리자 전용 | — | — | DELETE |  |
+| `/api/terminal/start-options` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/terminal/tickets` | 코어 | 관리자 전용 | — | — | POST |  |
+| `/api/terminal/topology` | `claude` | 관리자 전용 | — | — | — |  |
+| `/api/traffic/current` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/traffic/summary` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/updates/check` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/updates/upgrade` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/updates/upgrade-package` | `host` | 운영 | 모든 메서드 | GET | — |  |
+| `/api/usage` | 코어 | 관리자 전용 | — | — | — |  |
+| `/api/users` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/me` | 코어 | 조회 | GET | GET | GET |  |
+| `/api/users/memberships` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/my-address` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}/external-identities/rancher` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}/overview` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}/review` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}/share-links/revoke` | 코어 | 조회 | GET | GET | — |  |
+| `/api/users/{id}/sign-out` | 코어 | 조회 | GET | GET | — |  |
+| `/api/vhost` | `host` | 조회 | GET | GET | — |  |
+| `/api/vhost/config` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/vhost/config/{domain}` | `host` | 관리자 전용 | — | — | — |  |
+| `/api/vhost/delete` | `host` | 조회 | GET | GET | — |  |
+| `/healthz` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |
+| `/metrics` | 코어 | 관리자 전용 | — | — | — |  |
+| `/readyz` | 코어 | 공개 | (로그인 없이) | (로그인 없이) | — |  |

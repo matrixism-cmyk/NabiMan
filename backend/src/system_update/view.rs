@@ -58,6 +58,8 @@ pub(crate) struct Status {
     check: serde_json::Value,
     latest: Option<serde_json::Value>,
     components: Vec<ComponentRow>,
+    /// The modules, which are part of core: id, name key, state, `version: "core"`.
+    modules: Vec<serde_json::Value>,
     pub apply: Action,
     pub rollback: Action,
     installed_versions: Vec<install_mode::Installed>,
@@ -178,6 +180,7 @@ impl Updates {
                 notes_en: core.as_ref().map(|c| c.notes_en.clone()).unwrap_or_default(),
                 artifact: core.as_ref().and_then(|c| c.artifacts.get(std::env::consts::ARCH).cloned()),
             }],
+            modules: crate::modules::summary(),
             apply: Action { available: apply.is_empty(), blockers: apply, to: None },
             rollback: self.rollback_action(running, &versions),
             installed_versions: versions,

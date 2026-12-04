@@ -141,6 +141,9 @@ fn state() -> &'static Mutex<State> {
 
 /// Someone is looking at the sessions: keep the remote view fresh for a while.
 pub(crate) fn want(store: &PtyStore) {
+    if !crate::modules::is_on("claude") {
+        return;
+    }
     let mut s = state().lock_safe();
     s.wanted = Some(Instant::now());
     if s.store.is_none() {
@@ -190,14 +193,19 @@ fn tiles(store: &PtyStore) -> Vec<Tile> {
         .collect()
 }
 
+/// Whether this tick looks at the servers: someone asked lately, and (read
+/// at every tick) the Claude module is on.
+fn due(wanted: Option<Instant>) -> bool {
+    wanted.is_some_and(|w| w.elapsed() < IDLE_AFTER) && crate::modules::is_on("claude")
+}
+
 fn poll() {
     loop {
         let (store, wanted) = {
             let s = state().lock_safe();
             (s.store.clone(), s.wanted)
         };
-        let active = wanted.is_some_and(|w| w.elapsed() < IDLE_AFTER);
-        if let (true, Some(store)) = (active, store) {
+        if let (true, Some(store)) = (due(wanted), store) {
             look_once(&store);
         }
         std::thread::sleep(EVERY);
@@ -297,6 +305,13 @@ fn probe(session_id: &str, target: &str) -> Option<String> {
 mod tests {
     use super::probe::b64_encode;
     use super::*;
+
+    #[test]
+    fn no_server_is_probed_while_the_claude_module_is_off() {
+        assert!(due(Some(Instant::now())) && !due(None));
+        let _off = crate::modules::off_for_test(&["claude"]);
+        assert!(!due(Some(Instant::now())));
+    }
 
     #[test]
     fn one_conversation_open_in_several_claudes_shows_each() {

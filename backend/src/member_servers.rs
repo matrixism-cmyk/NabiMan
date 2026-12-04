@@ -132,6 +132,7 @@ pub(crate) fn rules(user: &NabimanUser, method: &str, path: &str) -> bool {
         "GET" => matches!(
             path,
             "/api/users/me"
+                | "/api/modules"
                 | "/api/terminal/share-links"
                 | "/api/app-settings"
                 | "/api/terminal"
@@ -163,7 +164,7 @@ pub(crate) fn rules(user: &NabimanUser, method: &str, path: &str) -> bool {
         ),
         "PUT" => matches!(
             path,
-            "/api/terminal/settings" | "/api/terminal/sftp/columns" | "/api/terminal/session-order"
+            "/api/terminal/settings" | "/api/terminal/sftp/columns" | "/api/terminal/session-order" | "/api/modules/mine"
         ),
         _ => false,
     };

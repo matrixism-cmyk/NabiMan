@@ -102,7 +102,7 @@ fn now_ms() -> u128 {
 /// failure here never stops the session from opening.
 pub(crate) fn start(name: &str, sid: &str, owner: &str, owner_id: &str, label: &str, size: (u16, u16)) {
     let s = settings();
-    if !s.enabled {
+    if !wanted(&s) {
         return;
     }
     let (Some(cast), Some(meta_p)) = (cast_path(sid), meta_path(sid)) else { return };
@@ -125,6 +125,13 @@ pub(crate) fn start(name: &str, sid: &str, owner: &str, owner_id: &str, label: &
         quote(&exe), quote(&cast.to_string_lossy()), size.0, size.1, max
     );
     super::session::pipe_pane_record(name, &command);
+}
+
+/// Whether a session opening now is recorded: recording is switched on, and
+/// its module is on. Turning the module off starts no new recording; ones
+/// already running finish with their sessions.
+fn wanted(s: &Settings) -> bool {
+    s.enabled && crate::modules::is_on("recording")
 }
 
 fn quote(arg: &str) -> String {
@@ -306,6 +313,14 @@ mod tests {
     fn only_safe_session_ids_get_a_path() {
         assert!(cast_path("pty_6aa9").is_some());
         assert!(cast_path("../etc/passwd").is_none() && cast_path("a b").is_none() && cast_path("").is_none());
+    }
+
+    #[test]
+    fn nothing_new_is_recorded_while_the_module_is_off() {
+        let on = Settings { enabled: true, ..Default::default() };
+        assert!(wanted(&on) && !wanted(&Settings::default()));
+        let _off = crate::modules::off_for_test(&["recording"]);
+        assert!(!wanted(&on));
     }
 
     #[test]

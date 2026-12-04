@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix='nabiman-integrity-') as temporary:
                              capture_output=True, timeout=15)
         assert run.returncode != 0, 'Invalid startup must fail'
         assert not (directory / 'auth').exists(), 'Failure must precede auth initialization'
+    __import__('module_fixture').all_on(directory / 'auth')  # MEC is set up on this fixture; a fresh install starts with it off
     for mode in ['real', 'auto']:
         with (directory / f'{mode}.log').open('w') as log:
             server = subprocess.Popen([str(BINARY)], env={**env, 'NABIMAN_MEC_MODE': mode},

@@ -13,7 +13,7 @@
 //! and an environment variable always overrides the file. The typed getters
 //! in `values` add the defaults on top: environment > file > default.
 
-mod catalogue;
+pub(crate) mod catalogue;
 mod file;
 pub(crate) mod listen;
 pub(crate) mod settings;

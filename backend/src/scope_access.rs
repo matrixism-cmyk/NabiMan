@@ -57,7 +57,11 @@ pub fn permission(user: &NabimanUser, method: &str, path: &str) -> bool {
     if path == "/api/orchestration/guide" && method == "GET" {
         return true;
     }
-    if matches!(path, "/api/users/me" | "/api/users") && method == "GET" {
+    if matches!(path, "/api/users/me" | "/api/users" | "/api/modules") && method == "GET" {
+        return true;
+    }
+    // Which modules one sees is one's own choice, whatever the scope.
+    if path == "/api/modules/mine" && method == "PUT" {
         return true;
     }
     if path == "/api/users/memberships" && method == "POST" {

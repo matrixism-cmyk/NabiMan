@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix='nabiman-access-delegation-') as tmp:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     env = {key: value for key, value in os.environ.items() if not key.startswith('NABIMAN_')}
+    __import__('module_fixture').all_on(directory / 'auth')  # MEC is set up on this fixture; a fresh install starts with it off
     env.update(NABIMAN_PORT=str(port), NABIMAN_DATA_DIR=str(directory / 'auth'),
                NABIMAN_MEC_DB=str(directory / 'mec.db'), NABIMAN_MEC_MODE='mock',
                NABIMAN_STATIC=str(ROOT / 'frontend/build'), NABIMAN_PASSWORD='identity-smoke-password-123')

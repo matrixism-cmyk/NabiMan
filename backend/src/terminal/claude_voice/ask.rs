@@ -66,6 +66,10 @@ pub(super) struct Ask {
 }
 
 pub(super) async fn ask(req: HttpRequest, id: web::Path<String>, body: web::Json<Ask>) -> HttpResponse {
+    // Nothing is started for a module that is off, whatever let the request through.
+    if let Some(voice) = crate::modules::registry::find("voice").filter(|m| !crate::modules::is_on(m.id)) {
+        return crate::modules::disabled(voice, req.path());
+    }
     let who = match chats::owner(&req) { Ok(w) => w, Err(r) => return r };
     let Some(mut chat) = chats::load(&id, &who) else { return chats::not_found() };
     let text = body.text.trim().to_string();
@@ -261,5 +265,16 @@ mod tests {
         assert!(matches!(parse(done), Some(Event::Result { ok: true, text, .. }) if text == "파랗게 보입니다."));
         let failed = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"abc"}"#;
         assert!(matches!(parse(failed), Some(Event::Result { ok: false, text, .. }) if text == "error_during_execution"));
+    }
+
+    #[actix_web::test]
+    async fn nothing_is_asked_while_the_voice_module_is_off() {
+        let app = actix_web::test::init_service(actix_web::App::new().route("/api/terminal/claude/chats/{id}/ask", web::post().to(ask))).await;
+        let _off = crate::modules::off_for_test(&["voice"]);
+        let request = actix_web::test::TestRequest::post().uri("/api/terminal/claude/chats/c1/ask").set_json(json!({"text": "hello"})).to_request();
+        let response = actix_web::test::call_service(&app, request).await;
+        assert_eq!(response.status(), actix_web::http::StatusCode::NOT_FOUND);
+        let body: Value = actix_web::test::read_body_json(response).await;
+        assert_eq!((body["data"]["code"].as_str(), body["data"]["module"].as_str()), (Some("MODULE_DISABLED"), Some("voice")));
     }
 }

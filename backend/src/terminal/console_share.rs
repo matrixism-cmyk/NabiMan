@@ -215,7 +215,7 @@ async fn share_info(token: web::Path<String>, users: web::Data<crate::users::Use
     let voice = super::dictation::load();
     HttpResponse::Ok().json(ApiResponse::ok(serde_json::json!({
         "label": label, "protocol": protocol, "mode": share.mode, "needs_password": share.password_hash.is_some(),
-        "dictation": voice.key().is_some() && dictates(&token, &users),
+        "dictation": voice.key().is_some() && crate::modules::is_on("voice") && dictates(&token, &users),
         "dictation_pause_ms": voice.endpoint_ms(), "dictation_auto_enter": voice.auto_enter(),
     })))
 }

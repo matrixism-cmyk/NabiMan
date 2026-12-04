@@ -313,7 +313,7 @@ async fn share_info(
             .insert_header((actix_web::http::header::CACHE_CONTROL, "no-store"))
             .json(ApiResponse::ok(ShareInfo {
                 kind: if link.files_only() { "files" } else { "terminal" },
-                dictation: !link.read_only && !link.files_only() && voice.key().is_some(),
+                dictation: !link.read_only && !link.files_only() && voice.key().is_some() && crate::modules::is_on("voice"),
                 dictation_pause_ms: voice.endpoint_ms(),
                 dictation_auto_enter: voice.auto_enter(),
                 label: link.label,

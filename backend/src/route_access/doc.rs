@@ -33,6 +33,12 @@ fn member(m: Member) -> String {
     }
 }
 
+/// The module a route belongs to (with any it also needs), or core.
+fn module(pattern: &str) -> String {
+    let also = crate::modules::registry::ALSO.iter().filter(|(p, _)| *p == pattern).map(|(_, id)| format!(" + `{id}`")).collect::<String>();
+    crate::modules::registry::of_pattern(pattern).map_or_else(|| "코어".into(), |m| format!("`{}`{also}", m.id))
+}
+
 fn note(route: &Route) -> String {
     let open: Vec<&str> =
         METHODS.iter().copied().filter(|m| crate::scope_access::every_account(m, route.pattern)).collect();
@@ -109,11 +115,16 @@ pub(super) fn render() -> String {
         reach(|m| *m == Member::Servers),
     ));
     out.push_str(REVIEW);
-    out.push_str("## 경로 표\n\n| 경로 | 등급 | 운영자 | 조회자 | 원격 회원 | 비고 |\n|---|---|---|---|---|---|\n");
+    out.push_str(concat!(
+        "## 경로 표\n\n모듈 열: 그 경로가 속한 모듈(`backend/src/modules/registry.rs`). 모듈이 꺼져 있으면 누구에게나\n",
+        "404 `MODULE_DISABLED` 로 답합니다(로그인하지 않은 호출은 그 전에 401). `코어` 는 끌 수 없습니다.\n\n",
+        "| 경로 | 모듈 | 등급 | 운영자 | 조회자 | 원격 회원 | 비고 |\n|---|---|---|---|---|---|---|\n",
+    ));
     for r in routes {
         out.push_str(&format!(
-            "| `{}` | {} | {} | {} | {} | {} |\n",
+            "| `{}` | {} | {} | {} | {} | {} | {} |\n",
             r.pattern,
+            module(r.pattern),
             class_name(r.class),
             staff(r.class, true),
             staff(r.class, false),

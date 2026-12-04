@@ -87,7 +87,8 @@ fn populate() {
     let storage = crate::data_dir::prepare().unwrap();
     let mec = crate::mec::db::open_owned(crate::mec::db::default_path()).unwrap();
     mec.handle.lock().unwrap().execute("INSERT INTO mec_config(key,value,updated_at) VALUES('restore','kept','t')", []).unwrap();
-    storage.seed_defaults();
+    storage.seed_defaults().unwrap();
+    assert!(dir.join("modules.json").exists() && !crate::modules::is_on("mec") && crate::modules::is_on("console"), "a fresh data directory gets the module defaults");
     let users = crate::users::new_user_store(&bcrypt::hash("restore-test-password", 4).unwrap());
     assert_eq!(users.lock().unwrap().len(), 1);
     crate::auth::new_jwt_secret();
@@ -126,7 +127,8 @@ fn verify() {
     let mec = crate::mec::db::open_owned(crate::mec::db::default_path()).unwrap();
     let kept: String = mec.handle.lock().unwrap().query_row("SELECT value FROM mec_config WHERE key='restore'", [], |r| r.get(0)).unwrap();
     assert_eq!(kept, "kept");
-    storage.seed_defaults();
+    storage.seed_defaults().unwrap();
+    assert!(!crate::modules::is_on("mec") && crate::modules::is_on("console"), "the module states came back");
     let users = crate::users::new_user_store("");
     assert_eq!(users.lock().unwrap()[0].username, "admin");
     assert!(dir.join("jwt_secret").exists(), "sign-ins stay valid: the JWT key came back");
