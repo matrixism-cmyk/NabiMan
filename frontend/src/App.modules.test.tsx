@@ -126,7 +126,7 @@ describe('an address into a module', () => {
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
     expect(menus()).toContain('Claude');
     const notice = document.querySelector('.module-notice') as HTMLElement;
-    expect(notice).toHaveTextContent('‘받아쓰기·음성’은(는) 내 화면에서 숨긴 모듈입니다.');
+    expect(notice).toHaveTextContent('숨긴 모듈입니다. ‘받아쓰기·음성’ 모듈을 주소로 직접 열어서 지금만 보여 드립니다.');
     fireEvent.click(within(notice).getByRole('button', { name: '내 화면 열기' }));
     expect(screen.getByRole('dialog', { name: '내 화면' })).toBeInTheDocument();
   });

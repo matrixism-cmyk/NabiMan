@@ -63,7 +63,7 @@ const t: Translations = {
   'modules.status.needs_setup': { ko: '설정 필요', en: 'Needs set-up', ja: '設定が必要' },
   'modules.status.running': { ko: '동작 중', en: 'Running', ja: '動作中' },
   'modules.reason.addon_missing': { ko: '필요한 부가 프로그램이 이 서버에 없습니다: {detail}', en: 'An add-on program it needs is not on this server: {detail}', ja: '必要な追加プログラムがこのサーバーにありません: {detail}' },
-  'modules.reason.addon_optional_missing': { ko: '부가 프로그램 {detail}이(가) 없어 일부 기능은 빠집니다. 나머지는 동작합니다.', en: 'The add-on {detail} is missing, so part of it is left out. The rest works.', ja: '追加プログラム {detail} がないため一部の機能は使えません。残りは動作します。' },
+  'modules.reason.addon_optional_missing': { ko: '일부 기능에 쓰는 부가 프로그램이 없습니다: {detail}. 나머지 기능은 동작합니다.', en: 'An add-on used by part of it is missing: {detail}. The rest works.', ja: '一部の機能で使う追加プログラムがありません: {detail}。残りの機能は動作します。' },
   'modules.reason.rack_not_configured': { ko: '랙 배치 파일이나 Prometheus 주소가 설정되지 않았습니다 ({detail}).', en: 'The rack layout file or the Prometheus address is not set ({detail}).', ja: 'ラック配置ファイルまたは Prometheus のアドレスが設定されていません ({detail})。' },
   'modules.reason.restart_required': { ko: '나비맨이 시작할 때 MEC가 꺼져 있었습니다. 연결은 시작할 때 맺으므로 재시작해야 동작합니다.', en: 'MEC was off when NabiMan started. Its connections are made at startup, so it works after a restart.', ja: 'NabiMan の起動時に MEC がオフでした。接続は起動時に行うため、再起動後に動作します。' },
   'modules.reason.mec_collector_failing': { ko: 'MEC 수집이 실패하고 있습니다: {detail}', en: 'The MEC collector is failing: {detail}', ja: 'MEC の収集が失敗しています: {detail}' },
@@ -94,7 +94,7 @@ const t: Translations = {
   'myView.followsDefault.on': { ko: '기본값(보임)을 따르는 중', en: 'Following the default (shown)', ja: '既定(表示)に従っています' },
   'myView.followsDefault.off': { ko: '기본값(숨김)을 따르는 중', en: 'Following the default (hidden)', ja: '既定(非表示)に従っています' },
   'myView.saveFailed': { ko: '저장하지 못했습니다: {message}', en: 'Could not save: {message}', ja: '保存できませんでした: {message}' },
-  'moduleNotice.hidden': { ko: '‘{name}’은(는) 내 화면에서 숨긴 모듈입니다. 주소로 직접 열어서 지금만 보여 드립니다.', en: '“{name}” is a module you have hidden. It is shown now only because its address was opened.', ja: '「{name}」は非表示にしたモジュールです。アドレスから開いたため、今だけ表示しています。' },
+  'moduleNotice.hidden': { ko: '숨긴 모듈입니다. ‘{name}’ 모듈을 주소로 직접 열어서 지금만 보여 드립니다.', en: 'This is a module you have hidden. “{name}” is shown now only because its address was opened.', ja: '非表示にしたモジュールです。「{name}」をアドレスから開いたため、今だけ表示しています。' },
   'moduleNotice.openMyView': { ko: '내 화면 열기', en: 'Open My view', ja: 'マイ画面を開く' },
   'moduleNotice.off': { ko: '‘{name}’ 모듈이 이 서버에서 꺼져 있어 첫 화면으로 옮겼습니다.', en: 'The “{name}” module is switched off on this server, so the first screen is shown instead.', ja: '「{name}」モジュールはこのサーバーでオフのため、最初の画面に移動しました。' },
 };

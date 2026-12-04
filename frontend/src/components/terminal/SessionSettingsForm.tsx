@@ -5,9 +5,13 @@ import { useTerminalSettings } from './settings';
 import { fontOf, TERMINAL_FONTS } from './terminalFonts';
 import { PAUSES } from './dictation/PauseField';
 import { DictationSetup, dictationSetup } from './dictation/sockets';
+import { useModuleVisible } from '../../shared/modules';
+
 import { reloadSession, saveSessionOverrides, SessionOverrides, useSessionEntry } from './sessionSettings';
 import { formatNumber } from '../../shared/i18n/format';
 
+/** What the form goes by while the voice module is off or hidden. */
+const NO_VOICE: DictationSetup = { available: false, endpoint_ms: 0, auto_enter: false, voice_lock: false, voice_reply: false };
 const TIMEOUTS = [0, 1800, 3600, 21600, 86400, 604800];
 
 interface FieldProps {
@@ -50,7 +54,9 @@ export default function SessionSettingsForm({ sessionId, onDone }: { sessionId: 
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { dictationSetup().then(setVoice); }, []);
+  // The voice module off or hidden: no dictation fields, and the server is not asked about dictation.
+  const voiceShown = useModuleVisible('voice');
+  useEffect(() => { if (voiceShown) dictationSetup().then(setVoice); else setVoice(NO_VOICE); }, [voiceShown]);
   useEffect(() => {
     if (!entry) return;
     setDraft(entry.overrides);

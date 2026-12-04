@@ -204,5 +204,14 @@ describe('dictation', () => {
     workspace({ voice: 'optional' }, { voice: false });
     fireEvent.click(tabs().getByText('환경설정'));
     expect(asked('/api/terminal/dictation/settings')).toBe(false);
+    // No empty box is left where the section was.
+    expect(document.querySelectorAll('.rw-settings-section')).toHaveLength(1);
+  });
+
+  it('its settings are in the workspace settings while it is on', () => {
+    workspace();
+    fireEvent.click(tabs().getByText('환경설정'));
+    expect(document.querySelectorAll('.rw-settings-section')).toHaveLength(2);
+    expect(asked('/api/terminal/dictation/settings')).toBe(true);
   });
 });

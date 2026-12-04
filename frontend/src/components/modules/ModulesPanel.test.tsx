@@ -232,7 +232,7 @@ describe('the notice over a page', () => {
     const opened = jest.fn();
     window.addEventListener('nabiman_open_my_view', opened);
     bar({ kind: 'hidden', module: 'mec' }, moduleRows({ mec: 'optional' }, { mec: false }));
-    expect(screen.getByRole('status')).toHaveTextContent('‘MEC 관제’은(는) 내 화면에서 숨긴 모듈입니다.');
+    expect(screen.getByRole('status')).toHaveTextContent('숨긴 모듈입니다. ‘MEC 관제’ 모듈을 주소로 직접 열어서 지금만 보여 드립니다.');
     fireEvent.click(screen.getByRole('button', { name: '내 화면 열기' }));
     expect(opened).toHaveBeenCalledTimes(1);
     window.removeEventListener('nabiman_open_my_view', opened);
