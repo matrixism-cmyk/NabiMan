@@ -144,7 +144,7 @@ async fn events(query: web::Query<Query>, store: web::Data<PtyStore>, req: HttpR
         return HttpResponse::Ok().json(ApiResponse::ok(Vec::<Event>::new()));
     }
     // Looking keeps the record fresh even when no session list is open.
-    let _ = super::claude_peers::look();
+    let _ = web::block(super::claude_peers::look).await;
     let since = super::session::now_unix().saturating_sub(query.window.unwrap_or(3600).min(KEEP_SECS));
     let rows = with_db(|db| load(db, query.after.unwrap_or(0), since)).unwrap_or_default();
     let map = store.lock_safe();

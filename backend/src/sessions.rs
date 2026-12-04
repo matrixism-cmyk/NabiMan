@@ -1,4 +1,5 @@
 use crate::models::ApiResponse;
+use crate::bounded_command::{deadline, OutputOffThread};
 use actix_web::{web, HttpResponse};
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,8 @@ pub struct LoginSession {
 async fn list_sessions() -> HttpResponse {
     let output = std::process::Command::new("w")
         .arg("-h")
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
         .unwrap_or_default();
 
@@ -52,7 +54,8 @@ async fn kill_session(body: web::Json<KillSessionRequest>) -> HttpResponse {
     // Find PIDs for this TTY
     let output = std::process::Command::new("fuser")
         .arg(format!("/dev/{}", tty))
-        .output();
+        .output_off_thread(deadline::QUICK)
+        .await;
 
     match output {
         Ok(o) => {
@@ -65,7 +68,8 @@ async fn kill_session(body: web::Json<KillSessionRequest>) -> HttpResponse {
                     let _ = std::process::Command::new("kill")
                         .arg("-9")
                         .arg(p.to_string())
-                        .output();
+                        .output_off_thread(deadline::QUICK)
+                        .await;
                 }
             }
             HttpResponse::Ok().json(ApiResponse::ok(format!("Session {} terminated", tty)))
@@ -77,7 +81,8 @@ async fn kill_session(body: web::Json<KillSessionRequest>) -> HttpResponse {
 async fn last_logins() -> HttpResponse {
     let output = std::process::Command::new("last")
         .args(["-n", "20", "-w"])
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
         .unwrap_or_default();
 

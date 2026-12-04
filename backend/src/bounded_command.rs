@@ -2,8 +2,8 @@
 //! bounded captured output, and the child's whole process group stopped when
 //! time runs out (so `sshpass` takes its `ssh` with it).
 //!
-//! These calls block. Async handlers reach them through `web::block` (or
-//! `spawn_blocking`), never directly, so a hung command costs one blocking
+//! These calls block. Async handlers reach them through `output_off_thread`,
+//! `web::block` (or `spawn_blocking`), never directly, so a hung command costs one blocking
 //! thread for at most its deadline and never an HTTP worker.
 //!
 //! The password/command content is never reflected in errors.
@@ -48,6 +48,9 @@ pub mod deadline {
     pub const TMUX: Duration = Duration::from_secs(5);
     /// A local query that answers at once (which, ssh-keygen -l, ps).
     pub const QUICK: Duration = Duration::from_secs(10);
+    /// "Is this installed and up?", asked by every page load (`docker info`,
+    /// `pgrep`): short, so a slow answer reads as "not available" at once.
+    pub const AVAILABILITY: Duration = Duration::from_secs(3);
 }
 
 /// How much of each stream is kept by default; the rest is read and dropped.

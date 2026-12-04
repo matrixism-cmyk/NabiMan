@@ -4,6 +4,7 @@ use parsers::*;
 
 use crate::models::ApiResponse;
 use actix_web::{web, HttpResponse};
+use crate::bounded_command::{deadline, OutputOffThread};
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -61,30 +62,32 @@ enum Backend {
     None,
 }
 
-fn cmd_exists(cmd: &str) -> bool {
+async fn cmd_exists(cmd: &str) -> bool {
     std::process::Command::new("which")
         .arg(cmd)
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| o.status.success())
         .unwrap_or(false)
 }
 
-fn detect() -> Backend {
-    if cmd_exists("fail2ban-client") {
+async fn detect() -> Backend {
+    if cmd_exists("fail2ban-client").await {
         Backend::Fail2ban
-    } else if cmd_exists("iptables") {
+    } else if cmd_exists("iptables").await {
         Backend::Iptables
-    } else if cmd_exists("nft") {
+    } else if cmd_exists("nft").await {
         Backend::Nftables
     } else {
         Backend::None
     }
 }
 
-fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
+async fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
     let o = std::process::Command::new(cmd)
         .args(args)
-        .output()
+        .output_off_thread(deadline::PROBE)
+        .await
         .map_err(|e| format!("Failed to run {}: {}", cmd, e))?;
     if o.status.success() {
         Ok(String::from_utf8_lossy(&o.stdout).to_string())
@@ -120,19 +123,18 @@ fn validate_jail(name: &str) -> bool {
 }
 
 async fn get_status() -> HttpResponse {
-    match detect() {
+    match detect().await {
         Backend::Fail2ban => {
-            let jails = match f2b_jails() {
-                Ok(names) => names
-                    .iter()
-                    .filter_map(|n| {
-                        run("fail2ban-client", &["status", n])
-                            .ok()
-                            .map(|o| parse_jail_status(n, &o))
-                    })
-                    .collect(),
+            let names = match f2b_jails().await {
+                Ok(names) => names,
                 Err(e) => return HttpResponse::Ok().json(ApiResponse::<IpBlockStatus>::error(&e)),
             };
+            let mut jails = Vec::new();
+            for n in &names {
+                if let Ok(o) = run("fail2ban-client", &["status", n]).await {
+                    jails.push(parse_jail_status(n, &o).await);
+                }
+            }
             HttpResponse::Ok().json(ApiResponse::ok(IpBlockStatus {
                 backend: "fail2ban".into(),
                 active: true,
@@ -141,7 +143,7 @@ async fn get_status() -> HttpResponse {
         }
         Backend::Iptables => {
             let n =
-                parse_iptables_banned(&run("iptables", &["-L", "INPUT", "-n"]).unwrap_or_default())
+                parse_iptables_banned(&run("iptables", &["-L", "INPUT", "-n"]).await.unwrap_or_default())
                     .len();
             HttpResponse::Ok().json(ApiResponse::ok(IpBlockStatus {
                 backend: "iptables".into(),
@@ -161,30 +163,27 @@ async fn get_status() -> HttpResponse {
 }
 
 async fn get_banned() -> HttpResponse {
-    match detect() {
+    match detect().await {
         Backend::Fail2ban => {
-            let names = match f2b_jails() {
+            let names = match f2b_jails().await {
                 Ok(n) => n,
                 Err(e) => return HttpResponse::Ok().json(ApiResponse::<Vec<BannedIp>>::error(&e)),
             };
-            let banned: Vec<BannedIp> = names
-                .iter()
-                .flat_map(|j| {
-                    run("fail2ban-client", &["status", j])
-                        .ok()
-                        .map(|o| parse_banned_f2b(j, &o))
-                        .unwrap_or_default()
-                })
-                .collect();
+            let mut banned: Vec<BannedIp> = Vec::new();
+            for j in &names {
+                if let Ok(o) = run("fail2ban-client", &["status", j]).await {
+                    banned.extend(parse_banned_f2b(j, &o));
+                }
+            }
             HttpResponse::Ok().json(ApiResponse::ok(banned))
         }
         Backend::Iptables => {
             let banned =
-                parse_iptables_banned(&run("iptables", &["-L", "INPUT", "-n"]).unwrap_or_default());
+                parse_iptables_banned(&run("iptables", &["-L", "INPUT", "-n"]).await.unwrap_or_default());
             HttpResponse::Ok().json(ApiResponse::ok(banned))
         }
         Backend::Nftables => {
-            let output = run("nft", &["list", "ruleset"]).unwrap_or_default();
+            let output = run("nft", &["list", "ruleset"]).await.unwrap_or_default();
             let banned: Vec<BannedIp> = output
                 .lines()
                 .filter_map(|l| {
@@ -216,33 +215,33 @@ async fn unban_ip(body: web::Json<UnbanRequest>) -> HttpResponse {
     if !validate_ip(ip) {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid IP address"));
     }
-    match detect() {
+    match detect().await {
         Backend::Fail2ban => match &body.jail {
             Some(j) if !validate_jail(j) => {
                 return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid jail name"))
             }
-            Some(j) => match run("fail2ban-client", &["set", j, "unbanip", ip]) {
+            Some(j) => match run("fail2ban-client", &["set", j, "unbanip", ip]).await {
                 Ok(_) => {
                     HttpResponse::Ok().json(ApiResponse::ok(format!("Unbanned {} from {}", ip, j)))
                 }
                 Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
             },
             None => {
-                let jails = f2b_jails().unwrap_or_default();
+                let jails = f2b_jails().await.unwrap_or_default();
                 for j in &jails {
-                    let _ = run("fail2ban-client", &["set", j, "unbanip", ip]);
+                    let _ = run("fail2ban-client", &["set", j, "unbanip", ip]).await;
                 }
                 HttpResponse::Ok().json(ApiResponse::ok(format!("Unbanned {} from all jails", ip)))
             }
         },
-        Backend::Iptables => match run("iptables", &["-D", "INPUT", "-s", ip, "-j", "DROP"]) {
+        Backend::Iptables => match run("iptables", &["-D", "INPUT", "-s", ip, "-j", "DROP"]).await {
             Ok(_) => {
                 HttpResponse::Ok().json(ApiResponse::ok(format!("Unbanned {} via iptables", ip)))
             }
             Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
         },
         Backend::Nftables => {
-            let ruleset = run("nft", &["-a", "list", "ruleset"]).unwrap_or_default();
+            let ruleset = run("nft", &["-a", "list", "ruleset"]).await.unwrap_or_default();
             let mut ok = false;
             for line in ruleset.lines() {
                 let t = line.trim();
@@ -263,7 +262,7 @@ async fn unban_ip(body: web::Json<UnbanRequest>) -> HttpResponse {
                                 "handle",
                                 &h.to_string(),
                             ],
-                        );
+                        ).await;
                         ok = true;
                     }
                 }
@@ -283,7 +282,7 @@ async fn ban_ip(body: web::Json<BanRequest>) -> HttpResponse {
     if !validate_ip(ip) {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid IP address"));
     }
-    match detect() {
+    match detect().await {
         Backend::Fail2ban => {
             let jail = match &body.jail {
                 Some(j) if validate_jail(j) => j.clone(),
@@ -297,15 +296,15 @@ async fn ban_ip(body: web::Json<BanRequest>) -> HttpResponse {
                 let _ = run(
                     "fail2ban-client",
                     &["set", &jail, "bantime", &d.to_string()],
-                );
+                ).await;
             }
-            match run("fail2ban-client", &["set", &jail, "banip", ip]) {
+            match run("fail2ban-client", &["set", &jail, "banip", ip]).await {
                 Ok(_) => HttpResponse::Ok()
                     .json(ApiResponse::ok(format!("Banned {} in jail {}", ip, jail))),
                 Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
             }
         }
-        Backend::Iptables => match run("iptables", &["-I", "INPUT", "-s", ip, "-j", "DROP"]) {
+        Backend::Iptables => match run("iptables", &["-I", "INPUT", "-s", ip, "-j", "DROP"]).await {
             Ok(_) => {
                 HttpResponse::Ok().json(ApiResponse::ok(format!("Banned {} via iptables", ip)))
             }
@@ -316,7 +315,7 @@ async fn ban_ip(body: web::Json<BanRequest>) -> HttpResponse {
             &[
                 "add", "rule", "inet", "filter", "input", "ip", "saddr", ip, "drop",
             ],
-        ) {
+        ).await {
             Ok(_) => {
                 HttpResponse::Ok().json(ApiResponse::ok(format!("Banned {} via nftables", ip)))
             }

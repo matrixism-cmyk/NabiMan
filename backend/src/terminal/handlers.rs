@@ -68,8 +68,8 @@ async fn list_sessions(
     if remote_ok {
         super::claude_remote::want(store.get_ref());
     }
-    // Before the lock: it asks tmux and reads /proc.
-    let seen = super::claude_peers::look();
+    // Before the lock and off the worker: it asks tmux and reads /proc.
+    let seen = web::block(super::claude_peers::look).await.unwrap_or_default();
     let visible: Vec<(String, TmuxSession)> = store
         .lock_safe()
         .iter()
@@ -177,7 +177,8 @@ async fn get_scrollback(
             }
         }
     };
-    match capture_scrollback(&tmux_name, lines.min(MAX_SCROLLBACK)) {
+    let captured = web::block(move || capture_scrollback(&tmux_name, lines.min(MAX_SCROLLBACK))).await;
+    match captured.unwrap_or_else(|_| Err("Scrollback capture stopped unexpectedly".into())) {
         Ok(text) => HttpResponse::Ok().json(crate::models::ApiResponse::ok(text)),
         Err(e) => HttpResponse::Ok().json(crate::models::ApiResponse::<()>::error(&e)),
     }

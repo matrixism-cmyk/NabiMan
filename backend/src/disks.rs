@@ -1,16 +1,19 @@
 use crate::models::{ApiResponse, DiskIo, DiskPartition, DiskStatus};
+use crate::bounded_command::{deadline, OutputWithin};
 use actix_web::{web, HttpResponse};
 
 async fn get_disk_status() -> HttpResponse {
-    let partitions = get_partitions();
-    let io = get_disk_io();
-    HttpResponse::Ok().json(ApiResponse::ok(DiskStatus { partitions, io }))
+    // `df`, then `iostat` sampling for a second: on the blocking pool, each bounded.
+    let status = web::block(|| DiskStatus { partitions: get_partitions(), io: get_disk_io() })
+        .await
+        .unwrap_or_else(|_| DiskStatus { partitions: Vec::new(), io: Vec::new() });
+    HttpResponse::Ok().json(ApiResponse::ok(status))
 }
 
 fn get_partitions() -> Vec<DiskPartition> {
     let output = match std::process::Command::new("df")
         .args(["-BK", "--output=source,target,fstype,size,used,avail,pcent"])
-        .output()
+        .output_within(deadline::QUICK)
     {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         _ => return Vec::new(),
@@ -56,7 +59,7 @@ fn get_disk_io() -> Vec<DiskIo> {
     // Try iostat first
     let output = std::process::Command::new("iostat")
         .args(["-dxy", "1", "1"])
-        .output();
+        .output_within(deadline::QUICK);
 
     if let Ok(o) = output {
         if o.status.success() {

@@ -2,6 +2,8 @@ use crate::models::ServiceDefinition;
 use std::fs;
 use std::process::Command;
 
+use crate::bounded_command::{deadline, OutputWithin};
+
 pub fn service_registry() -> Vec<ServiceDefinition> {
     vec![
         svc(
@@ -123,6 +125,7 @@ pub fn find_service(service_id: &str) -> Option<ServiceDefinition> {
     service_registry().into_iter().find(|s| s.id == service_id)
 }
 
+/// Blocks (a dozen bounded tool runs): call it on the blocking pool.
 pub fn detect_service(def: &mut ServiceDefinition) {
     let mut reasons: Vec<String> = Vec::new();
 
@@ -159,9 +162,10 @@ pub fn detect_service(def: &mut ServiceDefinition) {
     def.version = version;
 }
 
+/// Blocks (bounded tool runs): call it on the blocking pool.
 pub fn check_service_running(def: &ServiceDefinition) -> bool {
     for svc in &def.systemd_names {
-        if let Ok(output) = Command::new("systemctl").args(["is-active", svc]).output() {
+        if let Ok(output) = Command::new("systemctl").args(["is-active", svc]).output_within(deadline::QUICK) {
             if String::from_utf8_lossy(&output.stdout).trim() == "active" {
                 return true;
             }
@@ -169,14 +173,14 @@ pub fn check_service_running(def: &ServiceDefinition) -> bool {
     }
     Command::new("pgrep")
         .args(["-f", &def.process_name])
-        .output()
+        .output_within(deadline::QUICK)
         .map(|o| o.status.success())
         .unwrap_or(false)
 }
 
 fn check_binary_exists(names: &[String]) -> Option<String> {
     for name in names {
-        if let Ok(output) = Command::new("which").arg(name).output() {
+        if let Ok(output) = Command::new("which").arg(name).output_within(deadline::QUICK) {
             if output.status.success() {
                 return Some(name.clone());
             }
@@ -189,7 +193,7 @@ fn check_systemd_registered(names: &[String]) -> Option<String> {
     for name in names {
         if let Ok(output) = Command::new("systemctl")
             .args(["list-unit-files", &format!("{}.service", name)])
-            .output()
+            .output_within(deadline::QUICK)
         {
             if String::from_utf8_lossy(&output.stdout).contains(&format!("{}.service", name)) {
                 return Some(name.clone());
@@ -216,7 +220,7 @@ fn detect_version(def: &ServiceDefinition) -> Option<String> {
     };
 
     for (cmd, args) in version_cmds {
-        if let Ok(output) = Command::new(cmd).args(args).output() {
+        if let Ok(output) = Command::new(cmd).args(args).output_within(deadline::QUICK) {
             let text = if output.stdout.is_empty() {
                 String::from_utf8_lossy(&output.stderr).to_string()
             } else {

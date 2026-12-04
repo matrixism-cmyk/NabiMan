@@ -1,10 +1,17 @@
+use crate::availability::{self, Probe};
+use crate::bounded_command::{deadline, OutputOffThread};
 use crate::models::{ApiResponse, Container, ContainerActionRequest, ContainerImage};
 use actix_web::{web, HttpResponse};
+use std::time::Duration;
 
-fn run_docker(args: &[&str]) -> Result<String, String> {
+/// Docker commands run on the blocking pool, each with a deadline: `docker`
+/// waits on its daemon, and a slow daemon once held the HTTP worker itself
+/// (new connections were then answered an empty 408).
+async fn run_docker(args: &[&str], within: Duration) -> Result<String, String> {
     let output = std::process::Command::new("docker")
         .args(args)
-        .output()
+        .output_off_thread(within)
+        .await
         .map_err(|e| format!("Failed to run docker: {}", e))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -13,20 +20,31 @@ fn run_docker(args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn check_docker() -> bool {
+async fn check_docker() -> bool {
     std::process::Command::new("docker")
         .arg("info")
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| o.status.success())
         .unwrap_or(false)
 }
 
+static DOCKER: Probe = Probe::new("docker");
+
+/// Asked by every page load: one `docker info` at a time, for at most
+/// `deadline::AVAILABILITY`, its answer kept for `availability::FRESH`.
 async fn docker_available() -> HttpResponse {
-    HttpResponse::Ok().json(ApiResponse::ok(check_docker()))
+    DOCKER
+        .respond(|| {
+            let mut info = std::process::Command::new("docker");
+            info.arg("info");
+            availability::any_succeeds(vec![info])
+        })
+        .await
 }
 
 async fn list_containers() -> HttpResponse {
-    if !check_docker() {
+    if !check_docker().await {
         return HttpResponse::Ok().json(ApiResponse::<Vec<Container>>::error(
             "Docker is not available",
         ));
@@ -35,7 +53,7 @@ async fn list_containers() -> HttpResponse {
     match run_docker(&[
         "ps", "-a",
         "--format", "{{.ID}}\\t{{.Names}}\\t{{.Image}}\\t{{.Status}}\\t{{.State}}\\t{{.Ports}}\\t{{.CreatedAt}}",
-    ]) {
+    ], deadline::PROBE).await {
         Ok(output) => {
             let containers: Vec<Container> = output
                 .lines()
@@ -60,7 +78,7 @@ async fn list_containers() -> HttpResponse {
 }
 
 async fn list_images() -> HttpResponse {
-    if !check_docker() {
+    if !check_docker().await {
         return HttpResponse::Ok().json(ApiResponse::<Vec<ContainerImage>>::error(
             "Docker is not available",
         ));
@@ -70,7 +88,7 @@ async fn list_images() -> HttpResponse {
         "images",
         "--format",
         "{{.ID}}\\t{{.Repository}}\\t{{.Tag}}\\t{{.Size}}\\t{{.CreatedAt}}",
-    ]) {
+    ], deadline::PROBE).await {
         Ok(output) => {
             let images: Vec<ContainerImage> = output
                 .lines()
@@ -97,7 +115,7 @@ async fn start_container(body: web::Json<ContainerActionRequest>) -> HttpRespons
     if id.contains(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '.') {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid container ID"));
     }
-    match run_docker(&["start", id]) {
+    match run_docker(&["start", id], deadline::SERVICE).await {
         Ok(_) => HttpResponse::Ok().json(ApiResponse::ok(format!("Container {} started", id))),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }
@@ -108,7 +126,7 @@ async fn stop_container(body: web::Json<ContainerActionRequest>) -> HttpResponse
     if id.contains(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '.') {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid container ID"));
     }
-    match run_docker(&["stop", id]) {
+    match run_docker(&["stop", id], deadline::SERVICE).await {
         Ok(_) => HttpResponse::Ok().json(ApiResponse::ok(format!("Container {} stopped", id))),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }
@@ -119,7 +137,7 @@ async fn restart_container(body: web::Json<ContainerActionRequest>) -> HttpRespo
     if id.contains(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '.') {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid container ID"));
     }
-    match run_docker(&["restart", id]) {
+    match run_docker(&["restart", id], deadline::SERVICE).await {
         Ok(_) => HttpResponse::Ok().json(ApiResponse::ok(format!("Container {} restarted", id))),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }
@@ -130,7 +148,7 @@ async fn remove_container(body: web::Json<ContainerActionRequest>) -> HttpRespon
     if id.contains(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '.') {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid container ID"));
     }
-    match run_docker(&["rm", "-f", id]) {
+    match run_docker(&["rm", "-f", id], deadline::SERVICE).await {
         Ok(_) => HttpResponse::Ok().json(ApiResponse::ok(format!("Container {} removed", id))),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }
@@ -141,7 +159,7 @@ async fn container_logs(body: web::Json<ContainerActionRequest>) -> HttpResponse
     if id.contains(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '.') {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid container ID"));
     }
-    match run_docker(&["logs", "--tail", "200", id]) {
+    match run_docker(&["logs", "--tail", "200", id], deadline::PROBE).await {
         Ok(logs) => HttpResponse::Ok().json(ApiResponse::ok(logs)),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }
@@ -154,7 +172,7 @@ async fn remove_image(body: web::Json<ContainerActionRequest>) -> HttpResponse {
     }) {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid image ID"));
     }
-    match run_docker(&["rmi", id]) {
+    match run_docker(&["rmi", id], deadline::SERVICE).await {
         Ok(_) => HttpResponse::Ok().json(ApiResponse::ok(format!("Image {} removed", id))),
         Err(e) => HttpResponse::Ok().json(ApiResponse::<String>::error(&e)),
     }

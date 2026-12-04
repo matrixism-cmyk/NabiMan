@@ -151,8 +151,16 @@ async fn status() -> HttpResponse {
     }
 }
 
+static DATABASE: crate::availability::Probe = crate::availability::Probe::new("database server check");
+
+/// Asked by every page load: see `availability`.
 async fn available() -> HttpResponse {
-    HttpResponse::Ok().json(ApiResponse::ok(detect_db().await.is_some()))
+    let pgrep = |process: &str| {
+        let mut cmd = std::process::Command::new("pgrep");
+        cmd.arg("-x").arg(process);
+        cmd
+    };
+    DATABASE.respond(|| crate::availability::any_succeeds(["mysqld", "mariadbd", "postgres"].into_iter().map(pgrep).collect())).await
 }
 
 // --- New backup/restore/query endpoints ---

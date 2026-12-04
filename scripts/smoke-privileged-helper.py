@@ -105,11 +105,8 @@ with tempfile.TemporaryDirectory(prefix='nabiman-helper-api-') as temporary:
         with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         mock_bin=directory/'bin';mock_bin.mkdir();marker=directory/'direct-dispatch'
         fake=mock_bin/'systemctl';fake.write_text('#!/bin/sh\nif [ "$1" = restart ]; then printf attempted > "$NABIMAN_FIXTURE_DISPATCH_MARKER"; fi\nexit 1\n');fake.chmod(0o755)
-        # No Docker in this fixture. Every page load asks GET /api/containers/available, which runs
-        # `docker info` on the HTTP worker itself (backend/src/containers.rs, no deadline). On a cold
-        # runner that took 5-7 s; the worker's cached clock was then stale, and each new connection it
-        # took got an immediate empty 408: the browser login failed with "Unexpected end of JSON input".
-        # scripts/smoke-worker-stall.py reproduces it; this stub can go when that passes.
+        # No Docker in this fixture, whatever the machine has: every page load asks
+        # GET /api/containers/available, and the menu the browser sees must not depend on it.
         fake=mock_bin/'docker';fake.write_text('#!/bin/sh\nexit 1\n');fake.chmod(0o755)
         env=dict(os.environ,NABIMAN_PORT=str(port),NABIMAN_DATA_DIR=str(directory/'auth'),NABIMAN_MEC_DB=str(directory/'mec.db'),NABIMAN_MEC_MODE='mock',NABIMAN_STATIC=str(ROOT/'frontend/build'),NABIMAN_PASSWORD='isolated-helper-password-123',NABIMAN_HELPER_SOCKET=socket_path,PATH=str(mock_bin)+':'+os.environ['PATH'],NABIMAN_FIXTURE_DISPATCH_MARKER=str(marker))
         base=f'http://127.0.0.1:{port}';token=None

@@ -2,12 +2,14 @@ use crate::models::{
     ApiResponse, FirewallAddRuleRequest, FirewallDeleteRuleRequest, FirewallRule, FirewallStatus,
 };
 use actix_web::{web, HttpRequest, HttpResponse};
+use crate::bounded_command::{deadline, OutputOffThread};
 use nabiman_server::privileged::client::Client;
 
-fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
+async fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new(cmd)
         .args(args)
-        .output()
+        .output_off_thread(deadline::SERVICE)
+        .await
         .map_err(|e| format!("Failed to run {}: {}", cmd, e))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -23,24 +25,27 @@ enum FwBackend {
     None,
 }
 
-fn detect_backend() -> FwBackend {
+async fn detect_backend() -> FwBackend {
     if std::process::Command::new("ufw")
         .arg("version")
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| o.status.success())
         .unwrap_or(false)
     {
         FwBackend::Ufw
     } else if std::process::Command::new("firewall-cmd")
         .arg("--version")
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| o.status.success())
         .unwrap_or(false)
     {
         FwBackend::Firewalld
     } else if std::process::Command::new("iptables")
         .arg("-V")
-        .output()
+        .output_off_thread(deadline::QUICK)
+        .await
         .map(|o| o.status.success())
         .unwrap_or(false)
     {
@@ -161,12 +166,12 @@ async fn get_status(req: HttpRequest, client: web::Data<Client>) -> HttpResponse
     if crate::run_mode::is_service() {
         return crate::system_helper::firewall_status(req, client).await;
     }
-    match detect_backend() {
+    match detect_backend().await {
         FwBackend::Ufw => {
-            let active = run_cmd("ufw", &["status"])
+            let active = run_cmd("ufw", &["status"]).await
                 .map(|o| o.contains("Status: active"))
                 .unwrap_or(false);
-            let rules_output = run_cmd("ufw", &["status"]).unwrap_or_default();
+            let rules_output = run_cmd("ufw", &["status"]).await.unwrap_or_default();
             let rules = parse_ufw_rules(&rules_output);
             HttpResponse::Ok().json(ApiResponse::ok(FirewallStatus {
                 backend: "ufw".to_string(),
@@ -175,10 +180,10 @@ async fn get_status(req: HttpRequest, client: web::Data<Client>) -> HttpResponse
             }))
         }
         FwBackend::Firewalld => {
-            let active = run_cmd("firewall-cmd", &["--state"])
+            let active = run_cmd("firewall-cmd", &["--state"]).await
                 .map(|o| o.trim() == "running")
                 .unwrap_or(false);
-            let ports_output = run_cmd("firewall-cmd", &["--list-all"]).unwrap_or_default();
+            let ports_output = run_cmd("firewall-cmd", &["--list-all"]).await.unwrap_or_default();
             let rules = parse_firewalld_ports(&ports_output);
             HttpResponse::Ok().json(ApiResponse::ok(FirewallStatus {
                 backend: "firewalld".to_string(),
@@ -188,7 +193,7 @@ async fn get_status(req: HttpRequest, client: web::Data<Client>) -> HttpResponse
         }
         FwBackend::Iptables => {
             let rules_output =
-                run_cmd("iptables", &["-L", "INPUT", "-n", "--line-numbers"]).unwrap_or_default();
+                run_cmd("iptables", &["-L", "INPUT", "-n", "--line-numbers"]).await.unwrap_or_default();
             let rules = parse_iptables_rules(&rules_output);
             HttpResponse::Ok().json(ApiResponse::ok(FirewallStatus {
                 backend: "iptables".to_string(),
@@ -246,24 +251,29 @@ async fn add_rule(req: HttpRequest, client: web::Data<Client>, body: web::Json<F
         format!("{}/{}", body.port, body.protocol)
     };
 
-    let result = match detect_backend() {
+    let result = match detect_backend().await {
         FwBackend::Ufw => {
             let action = if body.action == "deny" {
                 "deny"
             } else {
                 "allow"
             };
-            run_cmd("ufw", &[action, &port_proto])
+            run_cmd("ufw", &[action, &port_proto]).await
         }
         // `--add-port` only opens a port: a deny is a drop rich rule (as the helper does).
         FwBackend::Firewalld if body.action == "deny" => {
             let args = firewalld_deny_args(&body.port, &body.protocol);
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            run_cmd("firewall-cmd", &args).and_then(|_| run_cmd("firewall-cmd", &["--reload"]))
+            match run_cmd("firewall-cmd", &args).await {
+                Ok(_) => run_cmd("firewall-cmd", &["--reload"]).await,
+                Err(e) => Err(e),
+            }
         }
         FwBackend::Firewalld => {
-            run_cmd("firewall-cmd", &["--add-port", &port_proto, "--permanent"])
-                .and_then(|_| run_cmd("firewall-cmd", &["--reload"]))
+            match run_cmd("firewall-cmd", &["--add-port", &port_proto, "--permanent"]).await {
+                Ok(_) => run_cmd("firewall-cmd", &["--reload"]).await,
+                Err(e) => Err(e),
+            }
         }
         FwBackend::Iptables => {
             let action_flag = if body.action == "deny" {
@@ -288,7 +298,7 @@ async fn add_rule(req: HttpRequest, client: web::Data<Client>, body: web::Json<F
                     "-j",
                     action_flag,
                 ],
-            )
+            ).await
         }
         FwBackend::None => Err("No firewall backend found".to_string()),
     };
@@ -311,9 +321,9 @@ async fn delete_rule(req: HttpRequest, client: web::Data<Client>, body: web::Jso
         return crate::system_helper::firewall_delete(req, client, &body).await;
     }
     let num_str = body.number.to_string();
-    let result = match detect_backend() {
-        FwBackend::Ufw => run_cmd("ufw", &["--force", "delete", &num_str]),
-        FwBackend::Iptables => run_cmd("iptables", &["-D", "INPUT", &num_str]),
+    let result = match detect_backend().await {
+        FwBackend::Ufw => run_cmd("ufw", &["--force", "delete", &num_str]).await,
+        FwBackend::Iptables => run_cmd("iptables", &["-D", "INPUT", &num_str]).await,
         _ => Err("Delete by number only supported for ufw/iptables".to_string()),
     };
 

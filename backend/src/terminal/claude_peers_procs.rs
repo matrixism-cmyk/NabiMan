@@ -1,6 +1,7 @@
 //! Which tmux session a process runs in, found through its parents up to the
 //! shell tmux started in a pane.
 
+use crate::bounded_command::OutputWithin;
 use std::collections::HashMap;
 use std::fs;
 
@@ -18,7 +19,7 @@ pub(super) fn panes() -> Option<Panes> {
     // the tmux server it was asked of, taking every session with it.
     let out = super::super::session::tmux()
         .args(["list-panes", "-a", "-F", "#{pid}\t#{pane_pid}\t#{session_name}"])
-        .output()
+        .output_within(crate::bounded_command::deadline::TMUX)
         .ok()?;
     if !out.status.success() {
         return None;

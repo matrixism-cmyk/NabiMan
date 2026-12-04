@@ -1,10 +1,19 @@
 use crate::models::{ApiResponse, NetworkInterface, NetworkStatus};
+use crate::bounded_command::{deadline, OutputWithin};
 use actix_web::{get, web, HttpResponse};
 use std::fs;
 use sysinfo::Networks;
 
 #[get("/api/network/status")]
 async fn get_network_status() -> HttpResponse {
+    // One `ip addr show` per interface: on the blocking pool, each bounded.
+    match web::block(network_status).await {
+        Ok(status) => HttpResponse::Ok().json(ApiResponse::ok(status)),
+        Err(_) => HttpResponse::Ok().json(ApiResponse::<NetworkStatus>::error("Network status stopped unexpectedly")),
+    }
+}
+
+fn network_status() -> NetworkStatus {
     let networks = Networks::new_with_refreshed_list();
     let mut interfaces = Vec::new();
 
@@ -25,19 +34,17 @@ async fn get_network_status() -> HttpResponse {
     let open_connections = count_connections();
     let dns_servers = read_dns_servers();
 
-    let status = NetworkStatus {
+    NetworkStatus {
         interfaces,
         open_connections,
         dns_servers,
-    };
-
-    HttpResponse::Ok().json(ApiResponse::ok(status))
+    }
 }
 
 fn get_interface_ip(name: &str) -> String {
     if let Ok(output) = std::process::Command::new("ip")
         .args(["addr", "show", name])
-        .output()
+        .output_within(deadline::QUICK)
     {
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in stdout.lines() {

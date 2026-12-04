@@ -221,7 +221,8 @@ pub(super) async fn rename_session(
     drop(map);
 
     // Keep tmux's own status line in step with the name.
-    rename_tmux_window(&tmux_name, if title.is_empty() { "shell" } else { &title });
+    let shown = if title.is_empty() { "shell".to_string() } else { title.clone() };
+    let _ = web::block(move || rename_tmux_window(&tmux_name, &shown)).await;
     HttpResponse::Ok().json(crate::models::ApiResponse::ok(title))
 }
 

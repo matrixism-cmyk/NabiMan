@@ -1,10 +1,12 @@
 use crate::models::{ApiResponse, LogEntry, LogQueryRequest};
 use actix_web::{web, HttpResponse};
+use crate::bounded_command::{deadline, OutputOffThread};
 
-fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
+async fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new(cmd)
         .args(args)
-        .output()
+        .output_off_thread(deadline::PROBE)
+        .await
         .map_err(|e| format!("Failed to run {}: {}", cmd, e))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -86,7 +88,7 @@ async fn get_logs(body: web::Json<LogQueryRequest>) -> HttpResponse {
     }
 
     let args_ref: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    match run_cmd("journalctl", &args_ref) {
+    match run_cmd("journalctl", &args_ref).await {
         Ok(output) => {
             let entries: Vec<LogEntry> = output
                 .lines()
@@ -118,7 +120,7 @@ async fn get_logs(body: web::Json<LogQueryRequest>) -> HttpResponse {
 }
 
 async fn list_units() -> HttpResponse {
-    match run_cmd("journalctl", &["--no-pager", "-F", "_SYSTEMD_UNIT"]) {
+    match run_cmd("journalctl", &["--no-pager", "-F", "_SYSTEMD_UNIT"]).await {
         Ok(output) => {
             let units: Vec<String> = output
                 .lines()

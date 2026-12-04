@@ -13,13 +13,14 @@ pub(super) fn parse_jail_list(output: &str) -> Vec<String> {
     Vec::new()
 }
 
-pub(super) fn f2b_get(jail: &str, key: &str) -> String {
+pub(super) async fn f2b_get(jail: &str, key: &str) -> String {
     run("fail2ban-client", &["get", jail, key])
+        .await
         .map(|s| s.trim().to_string())
         .unwrap_or_default()
 }
 
-pub(super) fn parse_jail_status(name: &str, output: &str) -> JailInfo {
+pub(super) async fn parse_jail_status(name: &str, output: &str) -> JailInfo {
     let mut count = 0u32;
     let mut filter = String::new();
     for line in output.lines() {
@@ -41,9 +42,9 @@ pub(super) fn parse_jail_status(name: &str, output: &str) -> JailInfo {
         enabled: true,
         banned_count: count,
         filter,
-        max_retry: f2b_get(name, "maxretry").parse().unwrap_or(0),
-        ban_time: f2b_get(name, "bantime"),
-        find_time: f2b_get(name, "findtime"),
+        max_retry: f2b_get(name, "maxretry").await.parse().unwrap_or(0),
+        ban_time: f2b_get(name, "bantime").await,
+        find_time: f2b_get(name, "findtime").await,
     }
 }
 
@@ -87,8 +88,8 @@ pub(super) fn parse_iptables_banned(output: &str) -> Vec<BannedIp> {
         .collect()
 }
 
-pub(super) fn f2b_jails() -> Result<Vec<String>, String> {
-    run("fail2ban-client", &["status"]).map(|o| parse_jail_list(&o))
+pub(super) async fn f2b_jails() -> Result<Vec<String>, String> {
+    run("fail2ban-client", &["status"]).await.map(|o| parse_jail_list(&o))
 }
 
 pub(super) fn mk_jail(name: &str, count: u32) -> JailInfo {

@@ -184,10 +184,12 @@ async fn chmod_file(body: web::Json<ChmodRequest>) -> HttpResponse {
     {
         return HttpResponse::Ok().json(ApiResponse::<String>::error("Invalid octal mode"));
     }
+    use crate::bounded_command::OutputOffThread;
     match std::process::Command::new("chmod")
         .arg(&body.mode)
         .arg(&path)
-        .output()
+        .output_off_thread(crate::bounded_command::deadline::QUICK)
+        .await
     {
         Ok(o) if o.status.success() => {
             HttpResponse::Ok().json(ApiResponse::ok("Permissions changed".to_string()))

@@ -6,6 +6,8 @@ use actix_web::{web, HttpResponse};
 use std::fs;
 use std::process::Command;
 
+use crate::bounded_command::{deadline, OutputOffThread};
+
 fn validate_service_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() < 64
@@ -37,14 +39,20 @@ fn read_config(def: &ServiceDefinition) -> ServiceConfig {
 // --- Handlers ---
 
 async fn list_services() -> HttpResponse {
-    let services: Vec<ServiceDefinition> = service_registry()
-        .into_iter()
-        .map(|mut def| {
-            detect_service(&mut def);
-            def
-        })
-        .collect();
-    HttpResponse::Ok().json(ApiResponse::ok(services))
+    // A dozen tool runs per service: on the blocking pool, each bounded.
+    let services = web::block(|| {
+        service_registry()
+            .into_iter()
+            .map(|mut def| {
+                detect_service(&mut def);
+                def
+            })
+            .collect::<Vec<ServiceDefinition>>()
+    });
+    match services.await {
+        Ok(services) => HttpResponse::Ok().json(ApiResponse::ok(services)),
+        Err(_) => HttpResponse::Ok().json(ApiResponse::<Vec<ServiceDefinition>>::error("Service detection stopped unexpectedly")),
+    }
 }
 
 async fn get_config(path: web::Path<String>) -> HttpResponse {
@@ -53,7 +61,10 @@ async fn get_config(path: web::Path<String>) -> HttpResponse {
         return HttpResponse::Ok().json(ApiResponse::<ServiceConfig>::error("Invalid service ID"));
     }
     match find_service(&service_id) {
-        Some(def) => HttpResponse::Ok().json(ApiResponse::ok(read_config(&def))),
+        Some(def) => match web::block(move || read_config(&def)).await {
+            Ok(config) => HttpResponse::Ok().json(ApiResponse::ok(config)),
+            Err(_) => HttpResponse::Ok().json(ApiResponse::<ServiceConfig>::error("Config read stopped unexpectedly")),
+        },
         None => HttpResponse::Ok().json(ApiResponse::<ServiceConfig>::error(
             "Service not registered",
         )),
@@ -128,7 +139,7 @@ async fn restart_service_handler(path: web::Path<String>) -> HttpResponse {
     };
 
     for svc in &def.systemd_names {
-        if let Ok(result) = Command::new("systemctl").args(["restart", svc]).output() {
+        if let Ok(result) = Command::new("systemctl").args(["restart", svc]).output_off_thread(deadline::SERVICE).await {
             if result.status.success() {
                 return HttpResponse::Ok()
                     .json(ApiResponse::ok(format!("{} restarted", def.display_name)));
@@ -151,21 +162,21 @@ async fn validate_config(path: web::Path<String>) -> HttpResponse {
     };
 
     let result = match service_id.as_str() {
-        "apache" => try_commands(&[("httpd", &["-t"]), ("apache2ctl", &["configtest"])]),
-        "nginx" => try_commands(&[("nginx", &["-t"])]),
+        "apache" => try_commands(&[("httpd", &["-t"]), ("apache2ctl", &["configtest"])]).await,
+        "nginx" => try_commands(&[("nginx", &["-t"])]).await,
         "mysql" => {
             if let Some(p) = def.config_paths.iter().find(|p| fs::metadata(p).is_ok()) {
                 let arg = format!("--defaults-file={}", p);
                 try_commands(&[
                     ("mysqld", &["--validate-config", &arg]),
                     ("mariadbd", &["--validate-config", &arg]),
-                ])
+                ]).await
             } else {
                 Err("Config file not found".into())
             }
         }
-        "sshd" => try_commands(&[("sshd", &["-t"])]),
-        "php-fpm" => try_commands(&[("php-fpm", &["-t"])]),
+        "sshd" => try_commands(&[("sshd", &["-t"])]).await,
+        "php-fpm" => try_commands(&[("php-fpm", &["-t"])]).await,
         _ => Ok(format!(
             "Config validation not available for {}",
             def.display_name
@@ -178,10 +189,10 @@ async fn validate_config(path: web::Path<String>) -> HttpResponse {
     }
 }
 
-fn try_commands(cmds: &[(&str, &[&str])]) -> Result<String, String> {
+async fn try_commands(cmds: &[(&str, &[&str])]) -> Result<String, String> {
     let mut last_err = String::from("No matching binary found");
     for (cmd, args) in cmds {
-        match Command::new(cmd).args(*args).output() {
+        match Command::new(cmd).args(*args).output_off_thread(deadline::SERVICE).await {
             Ok(output) => {
                 let stderr = String::from_utf8_lossy(&output.stderr).to_string();
                 let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -195,6 +206,7 @@ fn try_commands(cmds: &[(&str, &[&str])]) -> Result<String, String> {
                 }
                 last_err = if stderr.is_empty() { stdout } else { stderr };
             }
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => last_err = format!("{cmd}: {e}"),
             Err(_) => continue,
         }
     }

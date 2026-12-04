@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 """A slow host tool must not stall or break other requests.
 
-NOT IN CI YET: this fails until backend/src/containers.rs stops running `docker info`
-on the HTTP worker (see below). Add it to the terminal-access-smoke job with that fix.
-
     NABIMAN_SMOKE_BINARY=backend/target/debug/nabiman-server python3 scripts/smoke-worker-stall.py
 
 What it does: starts the server with a `docker` on PATH that takes 7 seconds, asks
-GET /api/containers/available once (what every page load of the web interface asks),
-and meanwhile opens 240 new connections that each send GET /healthz at once.
+GET /api/containers/available five times at once (every page load of the web interface
+asks it), and meanwhile opens 240 new connections that each send GET /healthz at once.
 
-What must hold: every one of them is answered 200 within 2 seconds.
+What must hold:
+- every one of the 240 is answered 200 within 2 seconds;
+- the five questions about Docker share ONE `docker info`, which is stopped at its
+  3-second deadline (bounded_command::deadline::AVAILABILITY): each is answered
+  `data: false` with a message saying nothing answered, within 6 seconds;
+- a sixth question right after is answered at once from what was kept, without
+  another `docker info`.
 
-What happens today (2026-12-04, commit 3dd32b2, actix-http 3.22.1): about one connection
-per worker's share is held for the whole 7 seconds and then answered
-`408 Request Timeout` with an empty body, although its request was sent immediately.
-- `check_docker()` / `run_docker()` call std::process::Command::output() inside async
-  handlers, so the worker thread itself waits for docker (no deadline either). Every
-  other request of that worker waits with it.
+What happened before the fix (2026-12-04, commit 3dd32b2, actix-http 3.22.1): about one
+connection per worker's share was held for the whole 7 seconds and then answered
+`408 Request Timeout` with an empty body, although its request was sent immediately
+(59 of 240 on the development box).
+- `check_docker()` / `run_docker()` called std::process::Command::output() inside async
+  handlers, so the worker thread itself waited for docker (no deadline either). Every
+  other request of that worker waited with it.
 - actix-http computes a new connection's "request head" deadline from a clock it
   refreshes on that same worker every 500 ms. After a stall of 5 s or more the clock
   is that stale, the deadline is already over when the connection is first polled,
@@ -25,9 +29,9 @@ per worker's share is held for the whole 7 seconds and then answered
 This is how CI's browser smoke once failed with "Unexpected end of JSON input"
 (run 47243534867, attempt 1): `docker info` took 5-7 s on a cold runner.
 
-The fix belongs in the backend: run the docker commands off the worker with a deadline,
-as dns.rs already does (`Command::new(..).output_off_thread(deadline::QUICK).await`,
-bounded_command.rs), and look for other handlers that call Command::output() directly.
+The fix: host commands run off the worker with a deadline (bounded_command.rs,
+`output_off_thread`), and the page-load probes share one look and keep its answer
+(backend/src/availability.rs).
 """
 import collections, json, os, pathlib, socket, subprocess, sys, tempfile, threading, time
 from urllib.request import Request, urlopen
@@ -35,12 +39,12 @@ from urllib.request import Request, urlopen
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BINARY = pathlib.Path(os.environ.get('NABIMAN_SMOKE_BINARY', ROOT / 'backend/target/debug/nabiman-server')).resolve()
 STATIC = pathlib.Path(os.environ.get('NABIMAN_SMOKE_STATIC', ROOT / 'frontend/build')).resolve()
-SLOW = 7.0; CONNECTIONS = 240; LIMIT = 2.0
+SLOW = 7.0; CONNECTIONS = 240; LIMIT = 2.0; ASKERS = 5; PROBE_LIMIT = 6.0
 PASSWORD = 'isolated-stall-password-123'
 
 with tempfile.TemporaryDirectory(prefix='nabiman-stall-') as temporary:
     work = pathlib.Path(temporary); (work / 'data').mkdir(); (work / 'bin').mkdir()
-    fake = work / 'bin/docker'; fake.write_text(f'#!/bin/sh\nsleep {SLOW}\nexit 1\n'); fake.chmod(0o755)
+    fake = work / 'bin/docker'; fake.write_text(f'#!/bin/sh\necho run >> {work}/docker.runs\nsleep {SLOW}\nexit 1\n'); fake.chmod(0o755)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
     # Nothing of the caller's NabiMan or tmux reaches the fixture.
@@ -62,9 +66,11 @@ with tempfile.TemporaryDirectory(prefix='nabiman-stall-') as temporary:
                 time.sleep(.1)
         assert token, 'the fixture server did not start'
 
+        probes = []
         def ask_for_containers():
+            started = time.monotonic()
             with urlopen(Request(base + '/api/containers/available', headers={'Authorization': 'Bearer ' + token}), timeout=60) as response:
-                response.read()
+                probes.append((json.load(response), time.monotonic() - started))
 
         def new_connection(results):
             started = time.monotonic()
@@ -80,7 +86,9 @@ with tempfile.TemporaryDirectory(prefix='nabiman-stall-') as temporary:
             except OSError as error:
                 results.append((repr(error), 0, time.monotonic() - started))
 
-        slow = threading.Thread(target=ask_for_containers); slow.start()
+        slow = [threading.Thread(target=ask_for_containers) for _ in range(ASKERS)]
+        for thread in slow:
+            thread.start()
         time.sleep(.5)
         results, threads = [], []
         for _ in range(CONNECTIONS):
@@ -88,7 +96,10 @@ with tempfile.TemporaryDirectory(prefix='nabiman-stall-') as temporary:
             time.sleep(SLOW / 300)
         for thread in threads:
             thread.join()
-        slow.join()
+        for thread in slow:
+            thread.join()
+        shared = list(probes); ask_for_containers(); kept = probes[-1]
+        runs = len((work / 'docker.runs').read_text().split())
     finally:
         api.terminate()
         try: api.wait(10)
@@ -102,4 +113,12 @@ for (status, size), count in sorted(answers.items()):
 bad = [r for r in results if not r[0].startswith('HTTP/1.1 200') or r[2] > LIMIT]
 if bad:
     sys.exit(f'FAIL: {len(bad)} of {len(results)} connections were held up or refused while one request waited for docker')
-print('PASS: a slow docker neither delays nor breaks other connections.')
+refused = sum(1 for status, _, _ in results if ' 408 ' in status)
+print(f'PASS: {refused} of {len(results)} answered 408; a slow docker neither delays nor breaks other connections.')
+print(f'{len(shared)} questions about Docker at once: `docker info` ran {runs} time(s); answers after ' + ', '.join(f'{seconds:.1f} s' for _, seconds in shared))
+assert len(shared) == ASKERS and runs == 1, f'one `docker info` for all who ask at once, not {runs}'
+for body, seconds in shared:
+    assert body['success'] is True and body['data'] is False and 'did not answer within' in body['message'], body
+    assert seconds < PROBE_LIMIT, f'answered at the deadline, not after {seconds:.1f} s'
+assert kept[0]['data'] is False and kept[1] < 1, f'the kept answer comes at once: {kept}'
+print(f'PASS: stopped at the deadline and reported as not available; the next question was answered from what was kept in {kept[1] * 1000:.0f} ms.')
