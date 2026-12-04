@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory(prefix='nb-tokens-') as temporary:
  with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
  base=f'http://127.0.0.1:{port}';password='isolated-token-password'
  env={k:v for k,v in os.environ.items() if not k.startswith('NABIMAN_') and k not in ['TMUX','SSH_AUTH_SOCK','KUBECONFIG']}
+ __import__('module_fixture').all_on(d/'auth')  # MEC is set up on this fixture; a fresh install starts with it off
  env.update(NABIMAN_PORT=str(port),NABIMAN_DATA_DIR=str(d/'auth'),NABIMAN_MEC_DB=str(d/'mec.db'),NABIMAN_MEC_MODE='mock',NABIMAN_STATIC=str(ROOT/'frontend/build'),NABIMAN_PASSWORD=password,TMUX_TMPDIR=str(d/'tmux'))
  def call(path,body=None,token=None,method=None,extra=None):
   h={'Content-Type':'application/json'}

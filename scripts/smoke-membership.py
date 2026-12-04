@@ -10,6 +10,7 @@ with tempfile.TemporaryDirectory(prefix='nabiman-membership-') as directory:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
     env = os.environ.copy()
+    __import__('module_fixture').all_on(data)  # MEC is set up on this fixture; a fresh install starts with it off
     env.update(NABIMAN_PORT=str(port), NABIMAN_DATA_DIR=str(data), NABIMAN_MEC_DB=str(data/'mec.db'),
                NABIMAN_MEC_MODE='mock', NABIMAN_STATIC=str(ROOT/'frontend/build'), NABIMAN_PASSWORD='isolated-admin-password-123')
     log = (data/'server.log').open('w')

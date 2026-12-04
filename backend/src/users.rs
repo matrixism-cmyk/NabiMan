@@ -355,6 +355,7 @@ async fn delete_user(
             if let Some(username) = target_username {
                 crate::jwt_sessions::revoke_user_sessions(&sessions, &username, None);
             }
+            crate::modules::forget_user(&user_id);
             HttpResponse::Ok().json(ApiResponse::ok("User deleted"))
         }
         Err(error) => HttpResponse::InternalServerError().json(ApiResponse::<()>::error(&error)),

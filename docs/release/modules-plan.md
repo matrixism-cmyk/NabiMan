@@ -73,3 +73,22 @@
 7. 역할별 기본값 — **추천: 지금은 모듈당 기본값 하나**
 8. 새 설치의 기본 상태 — **추천: `mec`·`rack`은 꺼짐(설정이 필요), 나머지 켜짐. 업그레이드는 전부 켜짐 유지**
 9. `modules.json`이 깨졌을 때 — **추천: 명확한 오류로 시작 거부**(조용히 전부 켜지지 않게)
+
+## 5. 진행 상태
+
+### 1~3단계 (서버 쪽) — 2026-12-04 구현, 브랜치 `modules-backend-20261204`
+
+- **등록부** `backend/src/modules/registry.rs`: 모듈 11개와 각 모듈의 API 경로 규칙·메뉴 탭·부가 프로그램·설정·라이선스 기능·새 설치 기본값·`사용자 선택` 허용 여부. 경로와 모듈의 대응은 [API 경로별 접근 권한](../security/route-access.md)의 "모듈" 열에 그대로 나옵니다(표에서 생성).
+- **상태** `modules.json` / `module_prefs.json`, 설정 `modules_off` — [설정](../operations/configuration.md#모듈).
+- **API** `GET /api/modules`, `PUT /api/modules/{id}`, `PUT /api/modules/mine`.
+- **차단** `modules::gate`: 인증 안쪽, MEC의 감사·횟수 제한 바깥. 꺼진 모듈은 404 `MODULE_DISABLED`(`/api/mec/` 아래는 MEC 응답 형식).
+- **뒤에서 도는 작업**: MEC 수집기·소속 정리, 알림 규칙 검사, Claude 원격 조회와 `nabiman-claude` 소켓(`module_disabled`), 녹화 시작, 랙 표시(`branding.rack`), 공개 API 키 로그인, 음성 질문이 주기·요청마다 상태를 읽습니다.
+
+계획에서 정하지 않아 구현하며 정한 것
+- `/api/diagnostics/*`(ping·nslookup·traceroute·port-check 포함)는 코어. 진단 탭이 실행 정보·외부 프로그램·지원 보고서와 한 화면이라 나누지 않았습니다.
+- 상태 화면의 `/api/server/*`(차트 포함)는 코어, 그 밖의 서버 관리 화면(`network`·`traffic`·`swap`·`sessions`·`logs`·`files`·`updates`·`vhost`·`config`·`accounts`·`ipblock` 포함)은 `host`.
+- `claude`: `claude-events`·`claude-lead`·`claude-remote`·`topology`(작업 지도), 세션의 `claude`·`status`·`close`, `orchestration/guide`. "＋ Claude 세션"으로 여는 것(`start-options`)은 터미널 기능이라 코어.
+- `voice`: 받아쓰기 전체(`/api/terminal/dictation*`, 터미널 공유의 받아쓰기)와 Claude 음성 대화(`/api/terminal/claude/*`). 콘솔 공유의 받아쓰기는 `voice`와 `console`이 모두 켜져 있어야 합니다.
+- `console`의 부가 프로그램은 guacd 하나로 두었습니다. guacd가 없으면 상태가 "부가 프로그램 없음"이지만 VNC 콘솔은 동작합니다.
+- 새로 설치한 서버는 MEC 설정(`mec_mode = "mock"` 포함)이 있어도 `mec`가 꺼진 채 시작합니다. MEC를 쓰는 시험용 서버는 시작 전에 `modules.json`을 둡니다(`scripts/module_fixture.py`).
+- 업데이트 화면: `GET /api/system/update`에 `modules` 목록(id, 이름 키, 상태, `version: "core"`)을 따로 넣었습니다. `components`의 줄은 판 번호·데이터 형식 등 모듈에 없는 값을 화면이 읽으므로 그대로 두었습니다.

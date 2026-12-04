@@ -8,8 +8,17 @@ pub(super) fn json(a: Answer) -> serde_json::Value {
     serde_json::to_value(a).unwrap_or_else(|_| serde_json::json!({"ok": false}))
 }
 
+/// What every request gets while the Claude module is off.
+pub(super) fn module_disabled() -> serde_json::Value {
+    serde_json::json!({ "ok": false, "error": "module_disabled", "code": "MODULE_DISABLED", "module": "claude" })
+}
+
 /// One request: the operations of `claude_control_ops`, or the first two.
 pub(super) fn answer(ask: Ask, uid: u32, pid: u32, ctx: &Ctx) -> serde_json::Value {
+    // `nabiman-claude` follows the server: nothing is opened, listed or closed while the module is off.
+    if !crate::modules::is_on("claude") {
+        return module_disabled();
+    }
     let Some(op) = ask.op.clone() else {
         return json(open(ask, uid, pid, &ctx.store));
     };
@@ -63,5 +72,21 @@ mod tests {
         assert!(serde_json::from_str::<Ask>(r#"{"op":"close","who":"x","kill":true}"#).is_err());
         assert!(serde_json::from_str::<Ask>(r#"{"op":"status","lines":"many"}"#).is_err());
         assert_eq!(ops::guide()["ok"], true);
+    }
+
+    #[test]
+    fn every_request_is_refused_while_the_claude_module_is_off() {
+        let ctx = Ctx {
+            store: Default::default(),
+            users: Default::default(),
+            audit: crate::audit::log_at(std::env::temp_dir().join(format!("nabiman-claude-off-{}.jsonl", uuid::Uuid::new_v4()))),
+            forwarding: None,
+        };
+        let _off = crate::modules::off_for_test(&["claude"]);
+        for line in [r#"{"list":true}"#, r#"{"dir":"/tmp"}"#, r#"{"op":"guide"}"#, r#"{"op":"status","who":"x"}"#, r#"{"op":"close","who":"x","force":true}"#] {
+            let got = answer(serde_json::from_str(line).unwrap(), 0, std::process::id(), &ctx);
+            assert_eq!(got, serde_json::json!({"ok": false, "error": "module_disabled", "code": "MODULE_DISABLED", "module": "claude"}), "{line}");
+        }
+        assert!(super::super::super::claude_peers::look().is_empty(), "and nothing is scanned");
     }
 }

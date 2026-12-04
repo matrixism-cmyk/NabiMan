@@ -32,6 +32,10 @@ pub fn start_poller(state: &web::Data<MecState>) {
         let mut ticker = tokio::time::interval(POLL_INTERVAL);
         loop {
             ticker.tick().await;
+            // Read at every tick: nothing is asked of the cluster while MEC is off.
+            if !crate::modules::boot::mec_live() {
+                continue;
+            }
             let outcome = match build_live(&services).await {
                 // Send even if there are no receivers yet — subscribers get the
                 // latest value immediately on connect.

@@ -44,6 +44,11 @@
 # rack_layout_file = "/etc/nabiman/rack_layout.json"
 # rack_prometheus_url = "http://prometheus.example:9090"
 
+# Modules locked off: listed ones are off and cannot be turned on from the
+# screen or the API (hosting). Ids: mec rack console preview voice recording
+# serial claude public-api alerts host
+# modules_off = ["mec", "rack"]
+
 # NabiMan's own updates (System -> Software update). The daily check sends
 # nothing but a GET for the signed release index; "off" leaves only "Check now".
 # update_check = "off"

@@ -53,8 +53,16 @@ fn gen_id() -> String {
 pub fn start_alert_checker(rules: RuleStore, channels: ChannelStore) {
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(30));
-        check_alerts(&rules, &channels);
+        // Read at every tick: turning the module off or on needs no restart.
+        if due() {
+            check_alerts(&rules, &channels);
+        }
     });
+}
+
+/// Whether this tick checks the rules: not while the alerts module is off.
+fn due() -> bool {
+    crate::modules::is_on("alerts")
 }
 
 fn should_alert(rule: &AlertRule, now: &chrono::DateTime<chrono::Utc>) -> bool {
@@ -250,4 +258,14 @@ pub fn config(cfg: &mut web::ServiceConfig) {
             .route("/rules", web::post().to(add_rule))
             .route("/rules/{id}", web::delete().to(delete_rule)),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_rules_are_not_checked_while_the_alerts_module_is_off() {
+        assert!(super::due());
+        let _off = crate::modules::off_for_test(&["alerts"]);
+        assert!(!super::due());
+    }
 }

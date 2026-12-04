@@ -46,6 +46,17 @@ pub async fn bootstrap(mode: ServiceMode) -> ServiceBundle {
     }
 }
 
+/// The MEC module is off: nothing is connected to, and every call says so.
+pub fn disabled() -> ServiceBundle {
+    const WHY: &str = "the MEC module was off when NabiMan started; restart NabiMan after turning it on";
+    ServiceBundle {
+        kube: Arc::new(UnavailableService::new("kubernetes", WHY)),
+        rancher: Arc::new(UnavailableService::new("rancher", WHY)),
+        axgate: Arc::new(UnavailableService::new("axgate", WHY)),
+        harbor: Arc::new(UnavailableService::new("harbor", WHY)),
+    }
+}
+
 async fn bootstrap_kube(mode: ServiceMode) -> KubeServiceArc {
     let force_mock = matches!(mode, ServiceMode::Mock);
     if force_mock {

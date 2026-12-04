@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix='nabiman-terminal-tickets-') as tmp:
     env = {k: v for k, v in os.environ.items() if not k.startswith('NABIMAN_')}
     (directory / 'tmux').mkdir(mode=0o700)
     env['TMUX_TMPDIR'] = str(directory / 'tmux')
+    __import__('module_fixture').all_on(directory / 'auth')  # MEC is set up on this fixture; a fresh install starts with it off
     env.update(NABIMAN_PORT=str(port), NABIMAN_DATA_DIR=str(directory / 'auth'),
                NABIMAN_MEC_DB=str(directory / 'mec.db'), NABIMAN_MEC_MODE='mock',
                NABIMAN_STATIC=str(ROOT / 'frontend/build'), NABIMAN_PASSWORD='isolated-terminal-password-123')

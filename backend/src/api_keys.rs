@@ -104,7 +104,8 @@ pub fn authenticate(
     method: &str,
     path: &str,
 ) -> Result<TokenActor, Rejection> {
-    if std::env::var("NABIMAN_API_TOKENS_DISABLED").as_deref() == Ok("1") {
+    // No key signs in while the public API module is off (the keys are kept).
+    if std::env::var("NABIMAN_API_TOKENS_DISABLED").as_deref() == Ok("1") || !crate::modules::is_on("public-api") {
         return Err(Rejection::Invalid);
     }
     if raw.len() != 68

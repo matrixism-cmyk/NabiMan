@@ -20,7 +20,7 @@ mod claude_start;
 mod office_preview;
 mod claude_peers;
 mod claude_voice;
-mod dictation;
+pub(crate) mod dictation;
 mod handlers;
 mod history;
 mod paste_file;

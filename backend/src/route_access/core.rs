@@ -129,6 +129,10 @@ pub(super) const ROUTES: &[Route] = &[
     r("/api/logs/units", Operate, M::No),
     r("/api/mail/available", Operate, M::No),
     r("/api/mail/status", Operate, M::No),
+    // Modules: everyone signed in reads the list and sets their own choices; states are for administrators.
+    r("/api/modules", Read, M::Only(&["GET"])),
+    r("/api/modules/mine", Account, M::Only(&["PUT"])),
+    r("/api/modules/{id}", Admin, M::No),
     r("/api/network/status", Operate, M::No),
     r("/api/notifications/channels", Operate, M::No),
     r("/api/notifications/channels/{id}", Operate, M::No),

@@ -15,6 +15,15 @@ pub(super) fn check(role: &UserRole, method: &str, path: &str) -> bool {
     {
         return *role == UserRole::Admin;
     }
+    // The modules API came after the allowlist too: the list for reading, one's own choices, and the rest admin-only.
+    if in_scope(path, "/api/modules") {
+        return match (role, path) {
+            (UserRole::Admin, _) => true,
+            (UserRole::Operator | UserRole::Viewer, "/api/modules") => method == "GET",
+            (UserRole::Operator | UserRole::Viewer, "/api/modules/mine") => true,
+            _ => false,
+        };
+    }
     if path == "/api/diagnostics/support-report" {
         return *role == UserRole::Admin && method == "POST";
     }

@@ -226,10 +226,13 @@ pub fn start(state: web::Data<MecState>, users: UserStore) {
         let mut cursor = 0usize;
         let mut repeats = crate::observability::damp::Repeats::new(std::time::Duration::from_secs(600));
         loop {
-            let outcome = sweep_page(&state, &users, cursor).await.map(|_| ()).map_err(|e| e.to_string());
-            // No unverified outcome is reported as revoked when a scan stops part-way.
-            repeats.report("mec.membership", "managed membership scan", outcome);
-            cursor = cursor.wrapping_add(100);
+            // Read at every pass: nothing is scanned while the MEC module is off.
+            if crate::modules::boot::mec_live() {
+                let outcome = sweep_page(&state, &users, cursor).await.map(|_| ()).map_err(|e| e.to_string());
+                // No unverified outcome is reported as revoked when a scan stops part-way.
+                repeats.report("mec.membership", "managed membership scan", outcome);
+                cursor = cursor.wrapping_add(100);
+            }
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
         }
     });
