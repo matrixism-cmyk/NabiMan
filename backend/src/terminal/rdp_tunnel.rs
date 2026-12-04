@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use actix::{Actor, ActorContext, AsyncContext, Handler, Message, StreamHandler};
+use actix::{Actor, AsyncContext, Handler, Message, StreamHandler};
 use actix_web::{web, HttpRequest, HttpResponse};
 use actix_web_actors::ws;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -158,8 +158,7 @@ impl Actor for RdpConsole {
         actix::spawn(async move { pump(params, rx, addr).await });
         ctx.run_interval(CHECK_EVERY, |act, ctx| {
             if !act.life.valid() || act.started.elapsed() > LONGEST {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         });
     }
@@ -184,8 +183,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for RdpConsole {
             }
             Ok(ws::Message::Ping(p)) => ctx.pong(&p),
             Ok(ws::Message::Close(_)) | Err(_) => {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
             _ => {}
         }
@@ -198,8 +196,7 @@ impl Handler<FromGuacd> for RdpConsole {
         match msg {
             FromGuacd::Text(t) => ctx.text(t),
             FromGuacd::Closed => {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         }
     }

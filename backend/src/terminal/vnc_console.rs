@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use actix::{Actor, ActorContext, AsyncContext, Handler, Message, StreamHandler};
+use actix::{Actor, AsyncContext, Handler, Message, StreamHandler};
 use actix_web::{web, HttpRequest, HttpResponse};
 use actix_web_actors::ws;
 use futures::{SinkExt, StreamExt};
@@ -170,8 +170,7 @@ impl Actor for VncConsole {
         // The account can be signed out or lose access while connected.
         ctx.run_interval(CHECK_EVERY, |act, ctx| {
             if !act.life.valid() || act.started.elapsed() > LONGEST {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         });
     }
@@ -196,8 +195,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VncConsole {
             Ok(ws::Message::Ping(p)) => ctx.pong(&p),
             Ok(ws::Message::Close(_)) | Err(_) => {
                 self.send(WsMessage::Close(None));
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
             _ => {}
         }
@@ -210,8 +208,7 @@ impl Handler<FromVm> for VncConsole {
         match msg {
             FromVm::Binary(b) => ctx.binary(b),
             FromVm::Closed => {
-                ctx.close(None);
-                ctx.stop();
+                super::ws_close::close_once(ctx, None);
             }
         }
     }

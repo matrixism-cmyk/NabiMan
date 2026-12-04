@@ -48,6 +48,7 @@ pub mod serial_bridge;
 mod serial_sessions;
 pub mod share_store;
 pub(crate) mod share_ticket;
+pub(crate) mod ws_close;
 pub mod telnet_client;
 
 use actix_web::{get, web, HttpRequest, HttpResponse};
