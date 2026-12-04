@@ -14,12 +14,12 @@ const ROUTES: [(&str, &str); 5] = [
     ("POST", "/api/system/update/rollback"), ("GET", "/api/system/update/history"),
 ];
 
-struct Fixture {
-    dir: PathBuf,
-    signer: Signer,
+pub(super) struct Fixture {
+    pub(super) dir: PathBuf,
+    pub(super) signer: Signer,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("nabiman-update-api-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("state")).unwrap();
         let signer = Signer::new(5);
@@ -42,7 +42,7 @@ impl Fixture {
         updates
     }
     /// As a check would leave it: a verified index for `version` in the cache.
-    fn publish(&self, updates: &Updates, version: &str) {
+    pub(super) fn publish(&self, updates: &Updates, version: &str) {
         let (bytes, signature) = published(&self.signer, &index_json(version, "2026-12-02T09:00:00Z"));
         let checked = check::judge(Ok((bytes, signature.into_bytes())), &self.signer.public(), updates.installed, None, &updates.store);
         *updates.latest.lock_safe() = checked.index;
@@ -54,7 +54,7 @@ impl Drop for Fixture {
     }
 }
 
-fn newer() -> String {
+pub(super) fn newer() -> String {
     let now = Version::installed();
     Version(now.0, now.1, now.2 + 1).tag()
 }
@@ -192,7 +192,7 @@ async fn root_mode_starts_the_updater_itself_and_says_when_it_cannot() {
 async fn the_direct_launch_runs_the_helper_s_command_or_nothing() {
     use nabiman_server::privileged::{protocol::Operation, system_ops};
     // What root mode runs is what the helper's dispatcher builds, argument for argument.
-    let tools = system_ops::Tools { firewall: None, packages: None, updater: Some((PathBuf::from("/usr/bin/systemd-run"), PathBuf::from("/usr/local/bin/nabiman-update"))) };
+    let tools = system_ops::Tools { firewall: None, packages: None, updater: Some(system_ops::UpdaterStart::Systemd { run: PathBuf::from("/usr/bin/systemd-run"), updater: PathBuf::from("/usr/local/bin/nabiman-update") }) };
     for operation in [Operation::SelfUpdate { version: "v1.0.1".into() }, Operation::SelfRollback {}] {
         let (direct, helper) = (system_ops::self_update_plan(&operation, &tools).unwrap(), system_ops::plan(&operation, &tools).unwrap());
         assert_eq!(direct, helper);
@@ -200,11 +200,9 @@ async fn the_direct_launch_runs_the_helper_s_command_or_nothing() {
     }
     // On this machine (no root-owned updater at the fixed paths, or a bad version): a refusal, and no process.
     for operation in [Operation::SelfUpdate { version: "v1.0.1; id".into() }, Operation::SelfUpdate { version: "--rollback".into() }] {
-        assert_eq!(api::launch_as_root(operation).await.unwrap_err().status(), 409);
+        assert_eq!(api::launch_as_root(operation, tools.updater.clone()).await.unwrap_err().status(), 409);
     }
-    if system_ops::Tools::detect().updater.is_none() {
-        assert_eq!(api::launch_as_root(Operation::SelfRollback {}).await.unwrap_err().status(), 409);
-    }
+    assert_eq!(api::launch_as_root(Operation::SelfRollback {}, None).await.unwrap_err().status(), 409);
 }
 
 #[actix_web::test]

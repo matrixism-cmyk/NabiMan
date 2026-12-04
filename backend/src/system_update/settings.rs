@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::install_config::values::{text_in, Lookup};
 
 use super::install_mode::InstallMode;
+use super::layout::{self, Layout};
 use super::minisign::PublicKey;
 
 pub(crate) const DEFAULT_REPO: &str = "matrixism-cmyk/NabiMan";
@@ -27,6 +28,8 @@ pub(crate) struct Settings {
     /// `update_install_mode`: say what kind of install this is (tests).
     pub forced_mode: Option<InstallMode>,
     pub state_dir: PathBuf,
+    /// `update_conf`: the layout of an install without systemd (`layout`).
+    pub layout: Option<Layout>,
 }
 
 fn plain_repo(repo: &str) -> bool {
@@ -65,14 +68,20 @@ pub(crate) fn settings_in(get: Lookup) -> Result<Settings, String> {
         Some("packaged") => Some(InstallMode::Packaged),
         Some("source") => Some(InstallMode::Source),
         Some("dev") => Some(InstallMode::Dev),
-        Some(other) => return Err(format!("NABIMAN_UPDATE_INSTALL_MODE is packaged, source or dev, not {other:?}")),
+        Some("managed") => Some(InstallMode::Managed),
+        Some(other) => return Err(format!("NABIMAN_UPDATE_INSTALL_MODE is packaged, managed, source or dev, not {other:?}")),
     };
+    let layout = text_in(get, "NABIMAN_UPDATE_CONF").map(|conf| layout::load(std::path::Path::new(&conf))).transpose()?;
+    let state_dir = text_in(get, "NABIMAN_UPDATE_STATE_DIR").map(PathBuf::from)
+        .or_else(|| layout.as_ref().map(|l| l.state_dir.clone()))
+        .unwrap_or_else(|| PathBuf::from(STATE_DIR));
     Ok(Settings {
         check,
         releases,
         key_file: text_in(get, "NABIMAN_UPDATE_PUBLIC_KEY_FILE").map(PathBuf::from),
         forced_mode,
-        state_dir: text_in(get, "NABIMAN_UPDATE_STATE_DIR").map_or_else(|| PathBuf::from(STATE_DIR), PathBuf::from),
+        state_dir,
+        layout,
     })
 }
 
@@ -96,7 +105,7 @@ pub(crate) fn trusted_key(settings: &Settings, mode: InstallMode, installed: &st
     if installed.exists() {
         return read(installed).map(|key| (key, "installed"));
     }
-    if mode == InstallMode::Packaged {
+    if matches!(mode, InstallMode::Packaged | InstallMode::Managed) {
         return Err(format!("no release key in {}: reinstall with a release's install.sh", installed.display()));
     }
     PublicKey::parse(BUILT_IN_KEY).map(|key| (key, "built_in")).map_err(|_| "the built-in release key is not valid".into())
@@ -114,7 +123,7 @@ mod tests {
     #[test]
     fn defaults_look_at_the_public_releases_once_a_day() {
         let s = with(&[]).unwrap();
-        assert!(s.check && s.key_file.is_none() && s.forced_mode.is_none());
+        assert!(s.check && s.key_file.is_none() && s.forced_mode.is_none() && s.layout.is_none());
         assert_eq!(s.index_url(), "https://github.com/matrixism-cmyk/NabiMan/releases/latest/download/release-index.json");
         assert_eq!(s.state_dir, PathBuf::from("/var/lib/nabiman-update"));
         for off in ["off", "false", "0", "No"] {
@@ -143,7 +152,27 @@ mod tests {
         }
         assert_eq!(with(&[("NABIMAN_UPDATE_INSTALL_MODE", "packaged")]).unwrap().forced_mode, Some(InstallMode::Packaged));
         assert_eq!(with(&[("NABIMAN_UPDATE_INSTALL_MODE", "dev")]).unwrap().forced_mode, Some(InstallMode::Dev));
+        assert_eq!(with(&[("NABIMAN_UPDATE_INSTALL_MODE", "managed")]).unwrap().forced_mode, Some(InstallMode::Managed));
         assert!(with(&[("NABIMAN_UPDATE_INSTALL_MODE", "docker")]).is_err());
+    }
+
+    #[test]
+    fn update_conf_names_the_layout_and_where_the_state_is() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("nabiman-update-conf-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conf = dir.join("update.conf");
+        // A file that is named but cannot be read is an error, not a silent return to the systemd paths.
+        assert!(with(&[("NABIMAN_UPDATE_CONF", conf.to_str().unwrap())]).unwrap_err().contains("cannot read"));
+        std::fs::write(&conf, "LIB_DIR=/opt/nabiman/releases\nSTATE_DIR=/opt/nabiman/update-state\n").unwrap();
+        std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let s = with(&[("NABIMAN_UPDATE_CONF", conf.to_str().unwrap())]).unwrap();
+        assert_eq!(s.layout.as_ref().map(|l| l.lib.clone()), Some(PathBuf::from("/opt/nabiman/releases")));
+        assert_eq!(s.state_dir, PathBuf::from("/opt/nabiman/update-state"));
+        // update_state_dir, when set, still wins (tests).
+        let s = with(&[("NABIMAN_UPDATE_CONF", conf.to_str().unwrap()), ("NABIMAN_UPDATE_STATE_DIR", "/elsewhere")]).unwrap();
+        assert_eq!(s.state_dir, PathBuf::from("/elsewhere"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -157,6 +186,7 @@ mod tests {
         assert_eq!(trusted_key(&s, InstallMode::Dev, &installed).unwrap().1, "built_in");
         assert_eq!(trusted_key(&s, InstallMode::Source, &installed).unwrap().1, "built_in");
         assert!(trusted_key(&s, InstallMode::Packaged, &installed).unwrap_err().contains("install.sh"));
+        assert!(trusted_key(&s, InstallMode::Managed, &installed).is_err());
         std::fs::write(&installed, signer.public_text()).unwrap();
         let (key, source) = trusted_key(&s, InstallMode::Packaged, &installed).unwrap();
         assert_eq!((key, source), (signer.public(), "installed"));

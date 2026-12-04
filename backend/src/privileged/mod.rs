@@ -6,6 +6,7 @@ mod executor;
 pub mod identity;
 pub mod policy;
 pub mod protocol;
+mod self_update;
 pub mod server;
 mod store;
 pub mod system_ops;

@@ -218,3 +218,57 @@ it('a run already in progress when the page opens is followed, and the history l
   expect(rows[rows.length - 1]).toHaveTextContent('서버에서 직접');
   expect(rows[rows.length - 1]).toHaveTextContent('v0.9.0 does not answer either');
 });
+
+const managedInstall = (): UpdateStatus['install'] => ({ ...status().install, mode: 'managed', reason: 'managed', run_mode: 'root',
+  layout: { lib_dir: '/workspace/nabiman/releases', state_dir: '/workspace/nabiman/update-state', conf: '/workspace/nabiman/update.conf' } });
+
+it('an install without systemd is updated like a packaged one, and names where it is', async () => {
+  answers(status({ install: managedInstall() }));
+  await show();
+  expect(screen.getByText('패키지 설치(systemd 없이: 컨테이너·supervisor)')).toBeInTheDocument();
+  expect(screen.getByText('/workspace/nabiman/releases')).toBeInTheDocument();
+  expect(screen.getByText('/workspace/nabiman/update.conf')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '지금 업데이트' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /이전 버전으로 되돌리기 \(v0\.9\.0\)/ })).toBeEnabled();
+  expect(screen.queryByText(/개발 빌드/)).not.toBeInTheDocument();
+  expect(screen.queryByText('여기에서는 설치할 수 없습니다')).not.toBeInTheDocument();
+});
+
+it('a missing updater in that layout is explained in its own words', async () => {
+  answers(status({ install: managedInstall(), apply: blocked('no_updater'), rollback: blocked('no_updater') }));
+  await show();
+  expect(screen.getByRole('button', { name: '지금 업데이트' })).toBeDisabled();
+  const note = screen.getByText('여기에서는 설치할 수 없습니다').closest('div') as HTMLElement;
+  expect(note).toHaveTextContent('nabiman-managed-setup');
+  expect(note).not.toHaveTextContent('systemd-run');
+});
+
+it('a development build says so, keeps the button for a newer release, and the question says what installing replaces', async () => {
+  answers(status({ install: managedInstall(), current: { ...status().current, dev_build: true, dev_build_reason: 'directory', directory: 'dev-230dc32' } }));
+  await show();
+  const notice = screen.getByText('개발 빌드: 릴리스보다 앞선 빌드일 수 있습니다.').closest('p') as HTMLElement;
+  expect(notice).toHaveTextContent('dev-230dc32');
+  expect(notice).toHaveTextContent('더 새로운 릴리스 v1.0.1이 있습니다. 설치하면 이 개발 빌드가 릴리스로 바뀝니다.');
+  (apiPost as jest.Mock).mockResolvedValue({ success: false, message: 'no', data: null });
+  fireEvent.click(screen.getByRole('button', { name: '지금 업데이트' }));
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/system/update/apply', { component: 'core', version: 'v1.0.1' }));
+  const question = (window.confirm as jest.Mock).mock.calls[0][0] as string;
+  expect(question).toContain('v1.0.1 버전으로 업데이트할까요?');
+  expect(question).toContain('지금 실행 중인 것은 개발 빌드입니다. 릴리스 v1.0.1을 설치하면 개발 빌드가 릴리스로 바뀌고');
+});
+
+it('a development build that reports the newest release shows no update, no button and no new-version wording', async () => {
+  answers(status({
+    install: managedInstall(), current: { ...status().current, version: 'v1.0.1', dev_build: true, dev_build_reason: 'directory', directory: 'dev-230dc32' },
+    latest: { ...status().latest!, newer: false }, apply: blocked('up_to_date'),
+    components: [{ ...status().components[0], installed: 'v1.0.1', status: 'current' }],
+    check: { ...status().check, last: { checked_at: '2026-12-04T09:10:00Z', ok: true, outcome: 'current', message: '' } },
+  }));
+  await show();
+  expect(screen.getByText('개발 빌드: 릴리스보다 앞선 빌드일 수 있습니다.').closest('p')).toHaveTextContent('이 빌드가 알리는 버전(v1.0.1)은 최신 릴리스와 같아서 새 버전으로 알리지 않습니다.');
+  expect(screen.queryByRole('button', { name: '지금 업데이트' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/새 버전이 있습니다/)).not.toBeInTheDocument();
+  expect(screen.getByRole('row', { name: /코어/ })).toHaveTextContent('최신');
+  // The release under it is still the way back.
+  expect(screen.getByRole('button', { name: /이전 버전으로 되돌리기/ })).toBeEnabled();
+});

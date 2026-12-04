@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApi } from '../../shared/api/useApi';
 import { useT } from '../../i18n';
-import { UpdateHistoryEntry, UpdateStatus, shownTime } from './updateTypes';
+import { UpdateHistoryEntry, UpdateStatus, shownTime, updatable } from './updateTypes';
 
 interface Props {
   status: UpdateStatus;
@@ -16,7 +16,7 @@ export default function UpdateHistory({ status, busy, onRollback, refreshKey }: 
   const { t } = useT();
   const { data } = useApi<{ entries: UpdateHistoryEntry[] }>(`/api/system/update/history?${encodeURIComponent(refreshKey)}`);
   const entries = data?.entries ?? [];
-  const packaged = status.install.mode === 'packaged';
+  const packaged = updatable(status);
   const blocker = status.rollback.blockers.find((b) => b.code !== 'in_progress');
 
   return (

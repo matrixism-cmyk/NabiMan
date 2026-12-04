@@ -49,8 +49,11 @@ pub(super) struct ApplyRequest {
 
 /// Root mode: the API is root, so it runs the very command the helper would
 /// (`self_update_plan`: the same builder, the same checks on the version).
-pub(super) async fn launch_as_root(operation: Operation) -> Result<Outcome, HttpResponse> {
-    let ran = web::block(move || system_ops::self_update_plan(&operation, &system_ops::Tools::detect()).map(|plan| system_ops::execute(&plan))).await;
+/// A managed layout: the API's own account owns the versions and starts the
+/// layout's updater, detached (`privileged::self_update`).
+pub(super) async fn launch_as_root(operation: Operation, start: Option<system_ops::UpdaterStart>) -> Result<Outcome, HttpResponse> {
+    let tools = system_ops::Tools { firewall: None, packages: None, updater: start };
+    let ran = web::block(move || system_ops::self_update_plan(&operation, &tools).map(|plan| system_ops::execute(&plan))).await;
     match ran {
         Ok(Ok(outcome)) => Ok(outcome),
         Ok(Err(why)) => Err(refused(StatusCode::CONFLICT, &format!("The updater cannot be started here: {why}"))),
@@ -64,8 +67,8 @@ async fn start(req: &HttpRequest, updates: &Shared, client: &web::Data<Client>, 
     let actor = crate::auth::extract_username(req).ok_or_else(|| HttpResponse::Unauthorized().finish())?;
     let outcome = if updates.service_mode {
         crate::system_helper::call(req, client, operation).await?
-    } else if updates.is_root {
-        launch_as_root(operation).await?
+    } else if updates.is_root || updates.mode() == super::install_mode::InstallMode::Managed {
+        launch_as_root(operation, updates.start.clone()).await?
     } else {
         return Err(refused(StatusCode::CONFLICT, "Cannot start the updater: the API is not root and has no privileged helper"));
     };

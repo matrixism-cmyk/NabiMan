@@ -26,6 +26,12 @@ set -euo pipefail
 #                            (root) for service control, firewall rules and
 #                            package upgrades; other root features are reported
 #                            unavailable (docs/security/privilege-inventory.md)
+#   --layout managed --prefix DIR --restart-cmd CMD [--port N] [--data-dir DIR] ...
+#                            no systemd (a container, supervisor): after the same
+#                            download and signature check, lay the release out under
+#                            DIR with packaging/nabiman-managed-setup (its options
+#                            follow) and stop there: nothing is started, no unit is
+#                            installed, root is not needed (docs/release/README.md)
 #   -h, --help
 #
 # Layout (docs/release/README.md):
@@ -60,6 +66,9 @@ SKIP_VERIFY=0
 INSTALL_DEPS=0
 WITH_OPTIONAL=0
 MODE=root
+LAYOUT=systemd
+MANAGED_PREFIX=""
+MANAGED_ARGS=()
 
 usage() {
     cat <<'USAGE'
@@ -68,6 +77,9 @@ Usage: sudo bash install.sh [--version vX.Y.Z] [--base-url URL]
                             [--insecure-skip-verify]
                             [--install-deps [--with-optional]]
                             [--mode root|service]
+       bash install.sh --layout managed --prefix DIR --restart-cmd CMD [--port N]
+                       [--data-dir DIR] [--health-url URL] [--state-dir DIR] [--keep N]
+                       [--static-link PATH] [--bin-link-dir DIR]   (no systemd, no root)
 USAGE
 }
 while [ $# -gt 0 ]; do
@@ -80,6 +92,10 @@ while [ $# -gt 0 ]; do
         --install-deps) INSTALL_DEPS=1; shift ;;
         --with-optional) WITH_OPTIONAL=1; shift ;;
         --mode) MODE=${2:?--mode needs root or service}; shift 2 ;;
+        --layout) LAYOUT=${2:?--layout needs systemd or managed}; shift 2 ;;
+        --prefix) MANAGED_PREFIX=${2:?--prefix needs a directory}; shift 2 ;;
+        --restart-cmd|--port|--data-dir|--health-url|--state-dir|--keep|--static-link|--bin-link-dir)
+            MANAGED_ARGS+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
@@ -90,10 +106,21 @@ case "$MODE" in
     *) echo "--mode is root or service, not $MODE" >&2; exit 2 ;;
 esac
 
+case "$LAYOUT" in
+    systemd) [ -z "$MANAGED_PREFIX" ] && [ "${#MANAGED_ARGS[@]}" -eq 0 ] || { echo "--prefix and the options after it go with --layout managed" >&2; exit 2; } ;;
+    managed)
+        [ -n "$MANAGED_PREFIX" ] || { echo "--layout managed needs --prefix DIR" >&2; exit 2; }
+        [ "$MODE" = root ] || { echo "--mode service needs systemd (the privileged helper is a systemd service)" >&2; exit 2; }
+        case "$MANAGED_PREFIX" in /*) ;; *) echo "--prefix must be an absolute path" >&2; exit 2 ;; esac
+        # Staged beside the versions it will join.
+        LIB_DIR="$MANAGED_PREFIX/releases" ;;
+    *) echo "--layout is systemd or managed, not $LAYOUT" >&2; exit 2 ;;
+esac
+
 echo "=== NabiMan Installer ==="
 
-# Check root
-if [ "$(id -u)" -ne 0 ]; then
+# Check root (a managed layout belongs to whoever runs the server)
+if [ "$LAYOUT" = systemd ] && [ "$(id -u)" -ne 0 ]; then
     echo "Error: Please run as root (sudo)"
     exit 1
 fi
@@ -295,6 +322,19 @@ PAYLOAD="$STAGE/verified/nabiman"
 if [ ! -x "$PAYLOAD/nabiman-server" ] || [ ! -f "$PAYLOAD/static/index.html" ] || [ ! -f "$PAYLOAD/nabiman.service" ] || [ ! -f "$PAYLOAD/VERSION" ]; then
     echo "Release package is missing the server, web interface or service unit." >&2
     exit 1
+fi
+
+# No systemd: the same verified package, laid out under the prefix by the
+# package's own setup, with the key this script checked it with. Nothing is
+# started; setup prints how to start it.
+if [ "$LAYOUT" = managed ]; then
+    KEY_ARGS=()
+    if [ "$NABIMAN_RELEASE_PUBKEY" != "PLACEHOLDER" ]; then
+        printf 'untrusted comment: NabiMan release signing key (installed by install.sh)\n%s\n' "$NABIMAN_RELEASE_PUBKEY" > "$STAGE/release.pub"
+        KEY_ARGS=(--release-key "$STAGE/release.pub")
+    fi
+    bash "$PAYLOAD/packaging/nabiman-managed-setup" --prefix "$MANAGED_PREFIX" --from-dir "$PAYLOAD" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} ${MANAGED_ARGS[@]+"${MANAGED_ARGS[@]}"}
+    exit 0
 fi
 
 if [ ! -e "$DATA_DIR/users.json" ]; then

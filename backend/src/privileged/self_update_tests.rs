@@ -1,18 +1,18 @@
 //! NabiMan's own update through the helper: one version argument from a
 //! strict allow-list, a fixed argv, its own approval in the system policy.
 use super::protocol::Operation;
-use super::system_ops::{self, plan, valid_release_version, SystemPolicy, Tools, UPDATE_UNIT};
+use super::system_ops::{self, plan, valid_release_version, SystemPolicy, Tools, UpdaterStart, UPDATE_UNIT};
 use std::path::PathBuf;
 
 fn tools() -> Tools {
-    Tools { firewall: None, packages: None, updater: Some((PathBuf::from("/usr/bin/systemd-run"), PathBuf::from("/usr/local/bin/nabiman-update"))) }
+    Tools { firewall: None, packages: None, updater: Some(UpdaterStart::Systemd { run: PathBuf::from("/usr/bin/systemd-run"), updater: PathBuf::from("/usr/local/bin/nabiman-update") }) }
 }
 fn update(version: &str) -> Operation {
     Operation::SelfUpdate { version: version.into() }
 }
 fn argv(operation: &Operation) -> Vec<String> {
     let plan = plan(operation, &tools()).unwrap();
-    assert_eq!((plan.steps.len(), plan.backend), (1, "nabiman-update"));
+    assert_eq!((plan.steps.len(), plan.backend, &plan.detach), (1, "nabiman-update", &None));
     std::iter::once(plan.steps[0].program.display().to_string()).chain(plan.steps[0].args.clone()).collect()
 }
 
@@ -95,4 +95,27 @@ fn it_needs_its_own_approval_from_the_api_uid() {
     assert!(!older.self_update && !older.permits(990, &update("v1.0.1")) && !older.permits(990, &Operation::SelfRollback {}));
     assert!(!SystemPolicy::none(990).permits(990, &Operation::SelfRollback {}));
     assert!(system_ops::is_system(&update("v1.0.1")) && system_ops::is_system(&Operation::SelfRollback {}));
+}
+
+fn detached() -> Tools {
+    Tools { firewall: None, packages: None, updater: Some(UpdaterStart::Detached {
+        updater: PathBuf::from("/opt/nabiman/releases/current/packaging/nabiman-update"), conf: PathBuf::from("/opt/nabiman/update.conf"), log: PathBuf::from("/opt/nabiman/update-state/update.log"),
+    }) }
+}
+
+#[test]
+fn without_systemd_the_same_builder_names_the_installed_updater_and_its_conf() {
+    let argv = |operation: &Operation| {
+        let plan = system_ops::self_update_plan(operation, &detached()).unwrap();
+        assert_eq!((plan.steps.len(), plan.backend, plan.detach.as_deref()), (1, "nabiman-update", Some(std::path::Path::new("/opt/nabiman/update-state/update.log"))));
+        std::iter::once(plan.steps[0].program.display().to_string()).chain(plan.steps[0].args.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(argv(&update("v1.0.1")), ["/opt/nabiman/releases/current/packaging/nabiman-update", "--conf", "/opt/nabiman/update.conf", "--version", "v1.0.1"]);
+    assert_eq!(argv(&Operation::SelfRollback {}), ["/opt/nabiman/releases/current/packaging/nabiman-update", "--conf", "/opt/nabiman/update.conf", "--rollback"]);
+    // The version rule and the list of operations do not depend on how it is started.
+    for bad in ["latest", "v1.0.1 --insecure-skip-verify", "--conf=/tmp/x", "v1.0.1\n--rollback", "dev-abc"] {
+        assert!(system_ops::self_update_plan(&update(bad), &detached()).is_err(), "{bad:?}");
+    }
+    assert!(system_ops::self_update_plan(&Operation::PackageRefresh {}, &detached()).is_err());
+    assert_eq!(plan(&update("v1.0.1"), &detached()), system_ops::self_update_plan(&update("v1.0.1"), &detached()));
 }

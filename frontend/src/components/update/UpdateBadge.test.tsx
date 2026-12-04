@@ -52,3 +52,14 @@ it('release notes parse into headings, lists with wrapped lines, and paragraphs'
   ]);
   expect(parseNotes('')).toEqual([]);
 });
+
+it('a development build that reports the newest release gets no badge; a newer release does', () => {
+  const dev = { version: 'v1.0.2', commit: '230dc32', data_format: 1, arch: 'x86_64', dev_build: true, directory: 'dev-230dc32' };
+  (useApi as jest.Mock).mockReturnValue({ data: { current: dev, latest: { version: 'v1.0.2', newer: false } }, loading: false, error: null, refetch: jest.fn() });
+  const { container, unmount } = render(badge());
+  expect(container).toBeEmptyDOMElement();
+  unmount();
+  (useApi as jest.Mock).mockReturnValue({ data: { current: dev, latest: { version: 'v1.0.3', newer: true } }, loading: false, error: null, refetch: jest.fn() });
+  render(badge());
+  expect(screen.getByRole('button', { name: '새 버전 v1.0.3' })).toBeInTheDocument();
+});

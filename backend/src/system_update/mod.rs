@@ -13,7 +13,8 @@
 //!
 //! Super administrators only (`route_access`). The update itself is the
 //! installed `nabiman-update`, started in a transient systemd unit of its
-//! own by one fixed command (`privileged::system_ops::self_update_plan`). In
+//! own by one fixed command (`privileged::system_ops::self_update_plan`),
+//! or, where there is no systemd (`layout`), as a detached process. In
 //! service mode the API asks the root helper for it as a typed operation
 //! (`privileged::protocol::Operation::SelfUpdate`) and never runs it; in
 //! root mode, where the API already is root, it runs that same command. Trust: an index
@@ -26,12 +27,15 @@ mod check;
 mod fetch;
 mod index;
 mod install_mode;
+mod layout;
 mod minisign;
 mod progress;
 mod settings;
 mod view;
 #[cfg(test)]
 mod api_tests;
+#[cfg(test)]
+mod managed_tests;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -70,6 +74,10 @@ pub(crate) struct Updates {
     /// `systemd-run` and the installed `nabiman-update` are there to start.
     is_root: bool,
     updater_present: bool,
+    /// How the API itself starts the updater (root mode, or a managed layout).
+    start: Option<nabiman_server::privileged::system_ops::UpdaterStart>,
+    /// Why what runs is not the release of its version (`install_mode::dev_build`).
+    dev_build: Option<&'static str>,
     helper_socket: PathBuf,
     store: Store,
     lib: PathBuf,
@@ -85,14 +93,22 @@ pub(crate) struct Updates {
 
 impl Updates {
     fn new(settings: Result<Settings, String>, detected: Detected, service_mode: bool, data_dir: &std::path::Path) -> Self {
+        let layout = settings.as_ref().ok().and_then(|s| s.layout.clone());
+        // A managed layout brings its own updater; otherwise the systemd one.
+        let start = match (&layout, &settings) {
+            (Some(layout), Ok(settings)) => layout.start(&settings.state_dir),
+            _ => nabiman_server::privileged::system_ops::Tools::detect().updater,
+        };
         let mut updates = Self {
             settings, detected, service_mode,
             is_root: unsafe { libc::geteuid() } == 0,
-            updater_present: nabiman_server::privileged::system_ops::Tools::detect().updater.is_some(),
+            updater_present: start.is_some(),
+            start,
+            dev_build: None,
             helper_socket: PathBuf::from(crate::install_config::values::text_in(&env, "NABIMAN_HELPER_SOCKET").unwrap_or_else(|| "/run/nabiman-helper/control.sock".into())),
             store: check::store_in(data_dir),
-            lib: PathBuf::from("/usr/local/lib/nabiman"),
-            installed_key: PathBuf::from(settings::INSTALLED_KEY),
+            lib: layout.as_ref().map_or_else(|| PathBuf::from("/usr/local/lib/nabiman"), |l| l.lib.clone()),
+            installed_key: layout.as_ref().map_or_else(|| PathBuf::from(settings::INSTALLED_KEY), |l| l.release_key()),
             installed: Version::installed(),
             latest: Mutex::new(None), last_check: Mutex::new(None),
             checking: tokio::sync::Mutex::new(()), requests: Mutex::new(()), reporting: OnceLock::new(),
@@ -107,8 +123,12 @@ impl Updates {
             log_warn!("update", "update settings are not valid; no update checks", error = error.clone());
         }
         let forced = settings.as_ref().ok().and_then(|s| s.forced_mode);
-        let detected = install_mode::detect(&install_mode::Probe::of_this_process(), forced);
-        Self::new(settings, detected, crate::run_mode::is_service(), &nabiman_server::data_dir())
+        let probe = install_mode::Probe::of_this_process(settings.as_ref().ok().and_then(|s| s.layout.as_ref()));
+        let detected = install_mode::detect(&probe, forced);
+        let dev_build = probe.exe.as_deref().and_then(|exe| install_mode::dev_build(exe, detected.version_dir.as_deref(), &Version::installed().tag()));
+        let mut updates = Self::new(settings, detected, crate::run_mode::is_service(), &nabiman_server::data_dir());
+        updates.dev_build = dev_build;
+        updates
     }
 
     /// What the last check left in the data directory; the cached index only if it still verifies.

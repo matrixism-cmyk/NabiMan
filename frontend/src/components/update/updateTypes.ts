@@ -36,14 +36,23 @@ export interface UpdateComponent {
 export interface UpdateCheck { checked_at: string; ok: boolean; outcome: string; message: string }
 
 export interface UpdateStatus {
-  current: { version: string; commit: string; data_format: number; arch: string };
+  current: {
+    version: string; commit: string; data_format: number; arch: string;
+    /** Not the release of its version: a build deployed by hand, possibly ahead of it. */
+    dev_build?: boolean;
+    dev_build_reason?: string | null;
+    /** The version directory it runs from (`v1.0.2`, `dev-230dc32`). */
+    directory?: string | null;
+  };
   install: {
-    mode: 'packaged' | 'source' | 'dev';
+    /** `managed`: the packaged layout in directories of the operator's choosing, without systemd. */
+    mode: 'packaged' | 'managed' | 'source' | 'dev';
     reason: string;
     run_mode: 'root' | 'service';
     key: { source: string; id: string } | null;
     key_error: string | null;
     docs: string;
+    layout?: { lib_dir: string; state_dir: string; conf: string | null } | null;
   };
   check: { enabled: boolean; source: string | null; last: UpdateCheck | null };
   latest: { version: string; released_at: string; min_upgrade_from: string; channel: string; newer: boolean } | null;
@@ -65,6 +74,9 @@ export interface UpdateHistoryEntry {
   error: string | null;
   actor: string | null;
 }
+
+/** The kinds of install that can be updated and rolled back from the page. */
+export const updatable = (status: UpdateStatus): boolean => status.install.mode === 'packaged' || status.install.mode === 'managed';
 
 /** The stages a run goes through, in order, before it ends. */
 export const UPDATE_STAGES: Record<UpdateRun['action'], string[]> = {
