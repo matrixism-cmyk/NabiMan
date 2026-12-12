@@ -1,0 +1,68 @@
+{
+  "_comment": "sshpass: hands a stored password to ssh for servers that log in with a password (key and certificate logins do not use it). Fully static (musl, ../musl/toolchain.json): it loads no library of the host, so `compat.static` is true and no glibc is required. `entry` is the archive's package.json and, with artifacts, its entry in packages-index.json. A new upstream version, a new musl or any change to `entry` needs a new version (upstream version, dash, our build number from 1) and a higher revision. `source.tarballs` are what ../musl/static-build.sh downloads and checks; compile.sh builds them. `source.license_files` maps a file of the archive to the licence text the build took from a tarball. GPL-2.0-or-later (the file headers add that a later version applies only if Lingnu Open Source Consulting accepted it; version 2 applies as it stands): `license.source_file` names the release asset with the exact sources and build files, published beside the archive. Each tarball's `alpine` is the Alpine Linux package whose security fixes scripts/check-advisories.py compares with the pinned `version` every day; a fix that is applied here as a patch or does not apply is listed in `fixed` ({advisory: reason}).",
+  "schema": 1,
+  "arches": [
+    "x86_64",
+    "aarch64"
+  ],
+  "entry": {
+    "id": "sshpass",
+    "version": "1.10-1",
+    "revision": 1,
+    "kind": "program",
+    "title_ko": "SSH 비밀번호 전달 도구 (sshpass)",
+    "title_en": "SSH password helper (sshpass)",
+    "notes_ko": "비밀번호로 로그인하는 서버에 저장한 비밀번호를 ssh에 넘겨 줍니다. 키나 인증서로 로그인하는 서버만 있으면 필요 없습니다.",
+    "notes_en": "Hands the stored password to ssh for servers that log in with a password. Not needed when every server logs in with a key or a certificate.",
+    "modules": [
+      "remote"
+    ],
+    "tools": [
+      {
+        "name": "sshpass",
+        "path": "bin/sshpass"
+      }
+    ],
+    "license": {
+      "spdx": "GPL-2.0-or-later AND MIT",
+      "file": "LICENSE",
+      "source_url": "https://sourceforge.net/projects/sshpass/files/sshpass/1.10/",
+      "source_file": "sshpass-1.10-1-source.tar.gz"
+    },
+    "requires": {
+      "core": "v1.5.1",
+      "glibc": null,
+      "host_commands": []
+    },
+    "recommends": [],
+    "activation": "immediate",
+    "advisory": null,
+    "withdrawn_revisions": []
+  },
+  "license_files": [
+    "LICENSE",
+    "LICENSE.musl",
+    "SOURCE.txt"
+  ],
+  "compat": {
+    "static": true
+  },
+  "source": {
+    "reports_version": "sshpass 1.10",
+    "tarballs": [
+      {
+        "name": "sshpass-1.10.tar.gz",
+        "version": "1.10",
+        "url": "https://downloads.sourceforge.net/project/sshpass/sshpass/1.10/sshpass-1.10.tar.gz",
+        "size": 139652,
+        "sha256": "ad1106c203cbb56185ca3bad8c6ccafca3b4064696194da879f81c8d7bdfeeda",
+        "license": "GPL-2.0-or-later",
+        "alpine": "sshpass"
+      }
+    ],
+    "license_files": {
+      "LICENSE": "sshpass-COPYING",
+      "LICENSE.musl": "musl-COPYRIGHT"
+    }
+  }
+}

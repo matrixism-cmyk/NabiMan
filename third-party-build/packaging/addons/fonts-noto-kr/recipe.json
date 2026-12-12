@@ -1,0 +1,64 @@
+{
+  "_comment": "Noto Sans KR 2.004 and Noto Serif KR 2.003 (Regular, Bold): the Korean fonts of document previews, for every architecture. `entry` is the archive's package.json and, with artifacts, its entry in packages-index.json (scripts/addons-index.py). The files are upstream's region-specific subset OTFs, unchanged and under their own names (SIL OFL 1.1: the licence text is shipped, the fonts are not renamed). build.sh downloads each `source.files` line from raw.githubusercontent.com/<repository>/<commit>/<from> and refuses a file whose sha256 or size differs. No fonts.conf is packaged: the server writes one for each conversion.",
+  "schema": 1,
+  "arches": ["all"],
+  "entry": {
+    "id": "fonts-noto-kr",
+    "version": "2.004-1",
+    "revision": 1,
+    "kind": "data",
+    "title_ko": "한글 글꼴 (Noto Sans KR · Noto Serif KR)",
+    "title_en": "Korean fonts (Noto Sans KR, Noto Serif KR)",
+    "notes_ko": "문서 미리보기에서 한글이 깨지지 않게 하는 글꼴입니다. Noto Sans KR 2.004, Noto Serif KR 2.003 (Regular, Bold).",
+    "notes_en": "Fonts that let document previews draw Korean text. Noto Sans KR 2.004 and Noto Serif KR 2.003 (Regular, Bold).",
+    "modules": ["preview"],
+    "tools": [{"name": "preview_fonts", "path": "fonts"}],
+    "license": {
+      "spdx": "OFL-1.1",
+      "file": "LICENSE",
+      "source_url": "https://github.com/notofonts/noto-cjk",
+      "source_file": null
+    },
+    "requires": {"core": "v1.5.0", "glibc": null, "host_commands": []},
+    "recommends": [],
+    "activation": "immediate",
+    "advisory": null,
+    "withdrawn_revisions": []
+  },
+  "license_files": ["LICENSE"],
+  "source": {
+    "repository": "notofonts/noto-cjk",
+    "files": [
+      {
+        "to": "fonts/NotoSansKR-Regular.otf",
+        "tag": "Sans2.004", "commit": "523d033d6cb47f4a80c58a35753646f5c3608a78",
+        "from": "Sans/SubsetOTF/KR/NotoSansKR-Regular.otf",
+        "size": 4644748, "sha256": "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68"
+      },
+      {
+        "to": "fonts/NotoSansKR-Bold.otf",
+        "tag": "Sans2.004", "commit": "523d033d6cb47f4a80c58a35753646f5c3608a78",
+        "from": "Sans/SubsetOTF/KR/NotoSansKR-Bold.otf",
+        "size": 4816044, "sha256": "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda"
+      },
+      {
+        "to": "fonts/NotoSerifKR-Regular.otf",
+        "tag": "Serif2.003", "commit": "9b0f1436e455d902de067a2501422e5dc71ad16b",
+        "from": "Serif/SubsetOTF/KR/NotoSerifKR-Regular.otf",
+        "size": 7669020, "sha256": "5ea012e15cb7eacc1f680aee1703f3b164791b1443ea3e52b65080cca5d179cf"
+      },
+      {
+        "to": "fonts/NotoSerifKR-Bold.otf",
+        "tag": "Serif2.003", "commit": "9b0f1436e455d902de067a2501422e5dc71ad16b",
+        "from": "Serif/SubsetOTF/KR/NotoSerifKR-Bold.otf",
+        "size": 7910236, "sha256": "263408609ef416d597718ea91055379867d3e7086fa32f049996995d4e715e55"
+      },
+      {
+        "to": "LICENSE",
+        "tag": "Serif2.003", "commit": "9b0f1436e455d902de067a2501422e5dc71ad16b",
+        "from": "Serif/LICENSE",
+        "size": 4301, "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+      }
+    ]
+  }
+}

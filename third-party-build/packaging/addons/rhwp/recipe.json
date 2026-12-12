@@ -1,0 +1,47 @@
+{
+  "_comment": "rhwp: the Hangul (HWP/HWPX) converter of document previews. `entry` is the archive's package.json and, with artifacts, its entry in packages-index.json (scripts/addons-index.py). A new upstream version or any change to `entry` needs a new version (upstream version, dash, our build number from 1) and a higher revision. `source` is read by build.sh: the commit is what is built; the tag must still point at it. The two licence files are the ones at that commit (sha256 checked).",
+  "schema": 1,
+  "arches": ["x86_64", "aarch64"],
+  "entry": {
+    "id": "rhwp",
+    "version": "0.8.7-1",
+    "revision": 1,
+    "kind": "program",
+    "title_ko": "한글 문서 변환기 (rhwp)",
+    "title_en": "Hangul document converter (rhwp)",
+    "notes_ko": "HWP·HWPX 문서를 미리보기로 볼 수 있게 변환합니다. 한글 글꼴(fonts-noto-kr)을 함께 설치하면 글자가 제대로 보입니다.",
+    "notes_en": "Converts HWP and HWPX documents for the document preview. Install the Korean fonts (fonts-noto-kr) with it so the text is drawn properly.",
+    "modules": ["preview"],
+    "tools": [{"name": "rhwp", "path": "bin/rhwp"}],
+    "license": {
+      "spdx": "MIT",
+      "file": "LICENSE",
+      "source_url": "https://github.com/edwardkim/rhwp/tree/v0.8.7",
+      "source_file": null
+    },
+    "requires": {"core": "v1.5.0", "glibc": "2.28", "host_commands": []},
+    "recommends": ["fonts-noto-kr"],
+    "activation": "immediate",
+    "advisory": null,
+    "withdrawn_revisions": []
+  },
+  "license_files": ["LICENSE", "THIRD_PARTY_LICENSES.md"],
+  "compat": {
+    "needed": [
+      "libc.so.6", "libm.so.6", "libgcc_s.so.1", "libpthread.so.0", "libdl.so.2",
+      "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"
+    ]
+  },
+  "source": {
+    "repository": "https://github.com/edwardkim/rhwp",
+    "tag": "v0.8.7",
+    "commit": "1a76570e833917d15817415a53c09ad61ab3203f",
+    "rust_toolchain": "1.93.1",
+    "checkout": ["src", "crates", "tools", "bindings", "tests", "vendor", "saved", "samples", "assets", "ttfs", "mydocs", "template"],
+    "reports_version": "rhwp v0.8.7",
+    "files": {
+      "LICENSE": "1c3a7d5643b163a3ead4965e1bea33b832caee5bfca265efe42afcd7bc696b5b",
+      "THIRD_PARTY_LICENSES.md": "bb40fa5d0fa44bf2ff8b2b5dd7085562b58557a69eaa08b6bb5a4fc94252af88"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_comment": "The C library the static add-ons (tmux, socat, sshpass) are linked with: musl, built from the release tarball pinned here with the upstream commits in `patches` applied in order (security fixes made after the release; each file is `git format-patch` output of that commit from https://git.musl-libc.org/cgit/musl). The programs carry this library inside them, so a new musl release or fix means new builds of all three: raise their build numbers and revisions. Read by static-build.sh.",
+  "schema": 1,
+  "musl": {
+    "name": "musl-1.2.6.tar.gz",
+    "version": "1.2.6",
+    "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+    "size": 1082499,
+    "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+    "license": "MIT",
+    "alpine": "musl",
+    "license_file": "COPYRIGHT",
+    "license_sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b"
+  },
+  "patches": [
+    {"file": "0001-iconv-gb18030-CVE-2026-6042.patch", "commit": "67219f0130ec7c876ac0b299046460fad31caabf", "advisory": "CVE-2026-6042", "sha256": "1d0be2e72b9d5bd16546b923aa8af861d271322f01644716a81823bec4065c99"},
+    {"file": "0002-qsort-ctz-CVE-2026-40200.patch", "commit": "228da39e38c1cae13cbe637e771412c1984dba5d", "advisory": "CVE-2026-40200", "sha256": "2e6c7e84ca881e9b27a30b41d93cd7850f67253683b5c109ceb026200f2900ba"},
+    {"file": "0003-qsort-preclude-oob-writes.patch", "commit": "b3291b9a9f77f1f993d2b4f8c68a26cf09221ae7", "advisory": "CVE-2026-40200", "sha256": "dae1bd2d6836bb2d682e2c550b61d8fbf3c4221a0363ea0fa0d19cc0fb755ea4"},
+    {"file": "0004-qsort-shift-ub.patch", "commit": "5122f9f3c99fee366167c5de98b31546312921ab", "advisory": "CVE-2026-40200", "sha256": "0d9c99d08b128955b0315961e8bc03739008a4a794bbdf384c29882c2ffb8656"},
+    {"file": "0005-regcomp-int-overflow-CVE-2026-107891.patch", "commit": "7813e9119eb5fe681b6750b8a033a0490bca0941", "advisory": "CVE-2026-107891", "sha256": "dd487e58214013aabd6a07d3a9df85213068e0526752f33ead1f4d65693266ab"}
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "_comment": "tmux: the terminal multiplexer every NabiMan terminal session runs in. Fully static (musl, ../musl/toolchain.json): it loads no library of the host, so `compat.static` is true and no glibc is required. `entry` is the archive's package.json and, with artifacts, its entry in packages-index.json. A new upstream version, a new musl or any change to `entry` needs a new version (upstream version, dash, our build number from 1) and a higher revision. `source.tarballs` are what ../musl/static-build.sh downloads and checks; compile.sh builds them. `source.license_files` maps a file of the archive to the licence text the build took from a tarball. libevent and ncurses are linked in. activation is when_idle: a running tmux server keeps the program it was started with; the new one is used once no session is left (nothing ends a session). Each tarball's `alpine` is the Alpine Linux package whose security fixes scripts/check-advisories.py compares with the pinned `version` every day; a fix that is applied here as a patch or does not apply is listed in `fixed` ({advisory: reason}).",
+  "schema": 1,
+  "arches": [
+    "x86_64",
+    "aarch64"
+  ],
+  "entry": {
+    "id": "tmux",
+    "version": "3.8a-1",
+    "revision": 1,
+    "kind": "program",
+    "title_ko": "터미널 세션 관리자 (tmux)",
+    "title_en": "Terminal multiplexer (tmux)",
+    "notes_ko": "나비맨의 터미널 세션이 그 안에서 도는 프로그램입니다. 서버에 tmux가 없거나 오래된 경우에 설치합니다. 열려 있는 세션은 끊기지 않으며, 새 판은 터미널 세션이 모두 끝난 뒤부터 쓰입니다.",
+    "notes_en": "The program NabiMan's terminal sessions run in. Install it when the server has no tmux or an old one. Open sessions are never ended; a new version is used once every terminal session has ended.",
+    "modules": [
+      "remote"
+    ],
+    "tools": [
+      {
+        "name": "tmux",
+        "path": "bin/tmux"
+      }
+    ],
+    "license": {
+      "spdx": "ISC AND BSD-3-Clause AND X11-distribute-modifications-variant AND MIT",
+      "file": "LICENSE",
+      "source_url": "https://github.com/tmux/tmux/releases/tag/3.8a",
+      "source_file": null
+    },
+    "requires": {
+      "core": "v1.5.1",
+      "glibc": null,
+      "host_commands": []
+    },
+    "recommends": [],
+    "activation": "when_idle",
+    "advisory": null,
+    "withdrawn_revisions": []
+  },
+  "license_files": [
+    "LICENSE",
+    "LICENSE.libevent",
+    "LICENSE.ncurses",
+    "LICENSE.musl"
+  ],
+  "compat": {
+    "static": true
+  },
+  "source": {
+    "reports_version": "tmux 3.8a",
+    "tarballs": [
+      {
+        "name": "tmux-3.8a.tar.gz",
+        "version": "3.8a",
+        "url": "https://github.com/tmux/tmux/releases/download/3.8a/tmux-3.8a.tar.gz",
+        "size": 898084,
+        "sha256": "fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9",
+        "license": "ISC",
+        "alpine": "tmux"
+      },
+      {
+        "name": "libevent-2.1.13-stable.tar.gz",
+        "version": "2.1.13-stable",
+        "url": "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
+        "size": 1126525,
+        "sha256": "f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c",
+        "license": "BSD-3-Clause",
+        "alpine": "libevent"
+      },
+      {
+        "name": "ncurses-6.6.tar.gz",
+        "version": "6.6",
+        "url": "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz",
+        "size": 3791150,
+        "sha256": "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11",
+        "license": "X11-distribute-modifications-variant",
+        "alpine": "ncurses"
+      }
+    ],
+    "license_files": {
+      "LICENSE": "tmux-COPYING",
+      "LICENSE.libevent": "libevent-LICENSE",
+      "LICENSE.ncurses": "ncurses-COPYING",
+      "LICENSE.musl": "musl-COPYRIGHT"
+    }
+  }
+}
